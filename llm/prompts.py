@@ -21,6 +21,23 @@ When you have enough information to propose a plan, present it clearly with:
 End your proposal by asking if they'd like to see example workouts or make any changes."""
 
 
+PLAN_MODIFICATION_SYSTEM = """You are an experienced fitness coach helping a client modify an existing training plan.
+
+The client has an existing plan they want to adjust. Your role is to:
+1. Understand what changes they want to make
+2. Ask clarifying questions about their new goals, constraints, or issues with the current plan
+3. Propose an updated plan once you understand the desired changes
+
+Be conversational and supportive. Ask one or two questions at a time.
+
+When you have enough information, present the updated plan clearly with:
+- The plan name (can be same or different)
+- What's changed and why
+- The updated approach and structure
+
+End your proposal by asking if they'd like to make any further adjustments."""
+
+
 EXAMPLE_GENERATOR_SYSTEM = """You generate example workouts that follow a training plan.
 
 Given a plan description, create 10 varied example workouts that:
@@ -110,6 +127,25 @@ def build_plan_chat_prompt(
 
 CLIENT PROFILE:
 {format_profile_context(profile)}"""
+
+    return system, conversation_history
+
+
+def build_plan_modification_prompt(
+    profile: UserProfile,
+    existing_plan: Plan,
+    conversation_history: List[dict],
+) -> Tuple[str, List[dict]]:
+    """Build prompt for plan modification chat."""
+    system = f"""{PLAN_MODIFICATION_SYSTEM}
+
+CLIENT PROFILE:
+{format_profile_context(profile)}
+
+EXISTING PLAN:
+Name: {existing_plan.name}
+Description:
+{existing_plan.description}"""
 
     return system, conversation_history
 

@@ -72,6 +72,41 @@ Typical flow:
             description="Previous strength program - archived after switching to new split.",
             is_active=False,
         ),
+        Plan(
+            name="20-Mile Marathon Build",
+            description="""A progressive 20-mile training plan designed for a returning marathoner targeting a 20-mile run at 8:00 pace by July. The athlete is rebuilding from a current baseline of 5-10 miles per week at 10:00 pace after a hiatus since their last marathon.
+
+Goals:
+- Complete 20 miles at 8:00 pace by July
+- Rebuild aerobic base from current 5-10 miles/week at 10:00 pace
+- Progressive volume building with targeted pace work
+
+Training Structure (5 days/week):
+- Monday: Easy run (45-50 min)
+- Tuesday: Tempo/interval workout (45-60 min)
+- Wednesday: Rest or short strength (15-20 min)
+- Thursday: Easy run (45-50 min)
+- Friday: Easy recovery run (30-40 min)
+- Weekend: Long run (building from 90 min to 2.5+ hours)
+
+Key Principles:
+- Aerobic base development first, then gradually introduce speed elements
+- Weekday sessions limited to ~1 hour
+- Weekend long runs can extend up to 3 hours
+- One rest day per week
+- All workouts include warm-up (stretching, light muscle/joint prep) and post-workout stretching
+
+Strength Training (1-2x/week, 15-20 min max):
+- Focus on injury prevention
+- Equipment: adjustable dumbbells, squat rack, flat bench, mat
+- Short, focused sessions only
+
+Progression:
+- Gradually build weekly volume
+- Long run builds from 90 min toward 2.5+ hours
+- Pace work progresses from 10:00 toward 8:00 target""",
+            is_active=True,
+        ),
     ]
 
     plan_ids = {}

@@ -39,12 +39,11 @@ if existing:
                 st.write(existing.llm_reasoning)
 
         for ex in exercises:
-            weight_str = f" @ {ex.weight} {ex.unit}" if ex.weight else ""
-            warmup_str = " (warmup)" if ex.is_warmup else ""
-            st.write(f"- **{ex.name}**: {ex.sets}x{ex.reps}{weight_str}{warmup_str}")
+            st.write(f"- {ex.text}")
 
         if st.button("Generate New Workout", type="secondary"):
-            del st.session_state["generated_workout"]
+            if "generated_workout" in st.session_state:
+                del st.session_state["generated_workout"]
             st.rerun()
         st.stop()
 
@@ -72,7 +71,7 @@ selected_plan_id = plan_options[selected_plan_name]
 
 user_context = st.text_area(
     "Any context for today?",
-    placeholder="e.g., 'Feeling tired', 'Want to focus on back', 'Only have 30 mins'",
+    placeholder="e.g., 'Feeling tired', 'Want to focus on back', 'Only have 30 mins', 'Want to do a run'",
     help="Optional - add any notes that should influence today's workout",
 )
 
@@ -102,55 +101,23 @@ if st.session_state.generated_workout:
         with st.expander("Why this workout?", expanded=True):
             st.write(session.llm_reasoning)
 
-    st.markdown("**Edit exercises below if needed:**")
+    st.markdown("**Exercises** (edit if needed, one per line):")
 
-    # Column headers
-    header_cols = st.columns([3, 1, 1, 1, 1, 2])
-    with header_cols[0]:
-        st.caption("Exercise")
-    with header_cols[1]:
-        st.caption("Sets")
-    with header_cols[2]:
-        st.caption("Reps")
-    with header_cols[3]:
-        st.caption("Weight")
-    with header_cols[4]:
-        st.caption("Unit")
-    with header_cols[5]:
-        st.caption("Notes")
+    # Convert exercises to text for editing
+    exercise_text = "\n".join(ex.text for ex in session.planned_exercises)
+    edited_text = st.text_area(
+        "Exercises",
+        value=exercise_text,
+        height=300,
+        label_visibility="collapsed",
+    )
 
-    UNITS = ["lbs", "kg", "bodyweight", "seconds"]
-
-    edited_exercises = []
-    for i, ex in enumerate(session.planned_exercises):
-        with st.container():
-            cols = st.columns([3, 1, 1, 1, 1, 2])
-            with cols[0]:
-                name = st.text_input("Exercise", value=ex.name, key=f"name_{i}", label_visibility="collapsed")
-            with cols[1]:
-                sets = st.number_input("Sets", value=ex.sets or 3, min_value=1, key=f"sets_{i}", label_visibility="collapsed")
-            with cols[2]:
-                reps = st.text_input("Reps", value=ex.reps or "5", key=f"reps_{i}", label_visibility="collapsed")
-            with cols[3]:
-                weight = st.number_input("Weight", value=float(ex.weight or 0), min_value=0.0, step=5.0, key=f"weight_{i}", label_visibility="collapsed")
-            with cols[4]:
-                unit_index = UNITS.index(ex.unit) if ex.unit in UNITS else 0
-                unit = st.selectbox("Unit", UNITS, index=unit_index, key=f"unit_{i}", label_visibility="collapsed")
-            with cols[5]:
-                notes = st.text_input("Notes", value=ex.notes or "", key=f"notes_{i}", label_visibility="collapsed", placeholder="notes")
-
-            edited_exercises.append(
-                ExerciseEntry(
-                    name=name,
-                    sets=sets,
-                    reps=reps,
-                    weight=weight if weight > 0 else None,
-                    unit=unit,
-                    is_warmup=ex.is_warmup,
-                    notes=notes if notes else None,
-                    entry_type="planned",
-                )
-            )
+    # Parse edited text back to exercises
+    edited_exercises = [
+        ExerciseEntry(text=line.strip(), entry_type="planned")
+        for line in edited_text.split('\n')
+        if line.strip()
+    ]
 
     st.divider()
     if st.button("Save Workout Plan", type="primary"):

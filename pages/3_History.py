@@ -78,13 +78,11 @@ else:
             if actual:
                 st.markdown("**Actual Exercises:**")
                 for ex in actual:
-                    weight_str = f" @ {ex.weight} {ex.unit}" if ex.weight else ""
-                    st.write(f"- {ex.name}: {ex.sets}x{ex.reps}{weight_str}")
+                    st.write(f"- {ex.text}")
             elif planned:
                 st.markdown("**Planned Exercises:**")
                 for ex in planned:
-                    weight_str = f" @ {ex.weight} {ex.unit}" if ex.weight else ""
-                    st.write(f"- {ex.name}: {ex.sets}x{ex.reps}{weight_str}")
+                    st.write(f"- {ex.text}")
 
             if session.llm_reasoning:
                 with st.expander("Trainer's reasoning"):

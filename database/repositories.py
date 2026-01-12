@@ -288,9 +288,7 @@ class SessionRepository:
             if session.notes:
                 lines.append(f"Notes: {session.notes}")
             for ex in exercises:
-                weight_str = f" @ {ex.weight} {ex.unit}" if ex.weight else ""
-                warmup_str = " (warmup)" if ex.is_warmup else ""
-                lines.append(f"- {ex.name}: {ex.sets}x{ex.reps}{weight_str}{warmup_str}")
+                lines.append(f"- {ex.text}")
             lines.append("")
 
         return "\n".join(lines)
@@ -334,22 +332,10 @@ class ExerciseRepository:
         for i, entry in enumerate(entries):
             conn.execute(
                 """
-                INSERT INTO exercise_entries
-                (session_id, entry_type, name, sets, reps, weight, unit, is_warmup, notes, order_index)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO exercise_entries (session_id, entry_type, text, order_index)
+                VALUES (?, ?, ?, ?)
                 """,
-                (
-                    session_id,
-                    entry_type,
-                    entry.name,
-                    entry.sets,
-                    entry.reps,
-                    entry.weight,
-                    entry.unit,
-                    entry.is_warmup,
-                    entry.notes,
-                    i,
-                ),
+                (session_id, entry_type, entry.text, i),
             )
         conn.commit()
         conn.close()
@@ -387,8 +373,7 @@ class ExerciseRepository:
             SELECT
                 ws.date, p.name as plan_name, ws.title, ws.status, ws.notes as session_notes,
                 ws.duration_minutes,
-                ee.entry_type, ee.name, ee.sets, ee.reps, ee.weight, ee.unit,
-                ee.is_warmup, ee.notes as exercise_notes
+                ee.entry_type, ee.text, ee.order_index
             FROM workout_sessions ws
             LEFT JOIN plans p ON ws.plan_id = p.id
             JOIN exercise_entries ee ON ws.id = ee.session_id
@@ -397,10 +382,10 @@ class ExerciseRepository:
         ).fetchall()
         conn.close()
 
-        lines = [
-            "date,plan,title,status,session_notes,duration_minutes,entry_type,exercise_name,sets,reps,weight,unit,is_warmup,exercise_notes"
-        ]
+        lines = ["date,plan,title,status,session_notes,duration_minutes,entry_type,exercise"]
         for row in rows:
+            # Escape commas in the exercise text
+            exercise_text = (row["text"] or "").replace(",", ";")
             values = [
                 str(row["date"]),
                 (row["plan_name"] or "").replace(",", ";"),
@@ -409,13 +394,7 @@ class ExerciseRepository:
                 (row["session_notes"] or "").replace(",", ";"),
                 str(row["duration_minutes"] or ""),
                 row["entry_type"] or "",
-                (row["name"] or "").replace(",", ";"),
-                str(row["sets"] or ""),
-                str(row["reps"] or ""),
-                str(row["weight"] or ""),
-                row["unit"] or "",
-                str(row["is_warmup"]),
-                (row["exercise_notes"] or "").replace(",", ";"),
+                exercise_text,
             ]
             lines.append(",".join(values))
 
@@ -424,13 +403,7 @@ class ExerciseRepository:
     def _row_to_entry(self, row: sqlite3.Row) -> ExerciseEntry:
         return ExerciseEntry(
             id=row["id"],
-            name=row["name"],
-            sets=row["sets"],
-            reps=row["reps"],
-            weight=row["weight"],
-            unit=row["unit"] or "lbs",
-            is_warmup=bool(row["is_warmup"]),
-            notes=row["notes"],
+            text=row["text"],
             order_index=row["order_index"] or 0,
             entry_type=row["entry_type"] or "actual",
         )

@@ -40,13 +40,7 @@ CREATE TABLE IF NOT EXISTS exercise_entries (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     session_id INTEGER NOT NULL,
     entry_type TEXT DEFAULT 'actual' CHECK (entry_type IN ('planned', 'actual')),
-    name TEXT NOT NULL,
-    sets INTEGER,
-    reps TEXT,
-    weight REAL,
-    unit TEXT DEFAULT 'lbs' CHECK (unit IN ('lbs', 'kg', 'bodyweight', 'seconds')),
-    is_warmup BOOLEAN DEFAULT 0,
-    notes TEXT,
+    text TEXT NOT NULL,
     order_index INTEGER,
     FOREIGN KEY (session_id) REFERENCES workout_sessions(id) ON DELETE CASCADE
 );
@@ -56,6 +50,5 @@ CREATE INDEX IF NOT EXISTS idx_sessions_date ON workout_sessions(date DESC);
 CREATE INDEX IF NOT EXISTS idx_sessions_status ON workout_sessions(status);
 CREATE INDEX IF NOT EXISTS idx_sessions_plan ON workout_sessions(plan_id);
 CREATE INDEX IF NOT EXISTS idx_entries_session ON exercise_entries(session_id);
-CREATE INDEX IF NOT EXISTS idx_entries_name ON exercise_entries(name);
 CREATE INDEX IF NOT EXISTS idx_plans_active ON plans(is_active);
 """

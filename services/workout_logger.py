@@ -1,5 +1,5 @@
 from datetime import datetime, date
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 from database.repositories import SessionRepository, ExerciseRepository
 from llm.client import generate_completion
@@ -17,14 +17,12 @@ class WorkoutLogger:
 
     def parse_freeform(
         self, text: str, planned_exercises: Optional[List[ExerciseEntry]] = None
-    ) -> List[ExerciseEntry]:
+    ) -> Tuple[List[ExerciseEntry], str]:
+        """Parse freeform workout text. Returns (exercises, notes)."""
         if planned_exercises:
-            planned_str = "\n".join(
-                f"- {ex.name}: {ex.sets}x{ex.reps} @ {ex.weight} {ex.unit}"
-                for ex in planned_exercises
-            )
+            planned_str = "\n".join(f"- {ex.text}" for ex in planned_exercises)
         else:
-            planned_str = "(No planned workout - this is an ad-hoc log)"
+            planned_str = ""
 
         system, user_message = build_parsing_prompt(text, planned_str)
         response = generate_completion(system, user_message)

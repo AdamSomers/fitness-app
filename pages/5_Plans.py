@@ -150,11 +150,8 @@ if st.session_state.plan_creation_mode:
         for i, workout in enumerate(st.session_state.example_workouts):
             with cols[i % 2]:
                 with st.expander(f"**{workout['title']}**", expanded=(i < 2)):
-                    if workout.get("description"):
-                        st.caption(workout["description"])
                     for ex in workout.get("exercises", []):
-                        weight_str = f" @ {ex['weight']} {ex['unit']}" if ex.get("weight") else ""
-                        st.write(f"- {ex['name']}: {ex['sets']}x{ex['reps']}{weight_str}")
+                        st.write(f"- {ex}")
 
 # Normal mode - show existing plans
 else:

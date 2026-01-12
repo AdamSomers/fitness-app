@@ -29,7 +29,7 @@ Given a plan description, create 10 varied example workouts that:
 - Include variety within the plan's framework
 - Are realistic and actionable
 
-Each workout should have a descriptive title and list of exercises."""
+Each workout should have a descriptive title followed by the exercises."""
 
 
 WORKOUT_GENERATOR_SYSTEM = """You are a knowledgeable fitness trainer creating personalized workouts.
@@ -39,48 +39,49 @@ Your role is to:
 2. Consider the client's recent workout history for appropriate progression
 3. Account for their equipment, limitations, and preferences
 
-Always respond with:
-1. A suggested title for this workout (e.g., "Upper Body Push", "Easy Recovery Run", "Full Body Strength")
-2. A brief explanation of your reasoning (2-3 sentences)
-3. The workout in the exact JSON format specified
-
 Important guidelines:
 - Progress weights gradually based on history
 - Respect equipment limitations
 - Account for recovery - don't overwork muscle groups trained recently
-- Include warmup sets when appropriate"""
+- Include warmup exercises when appropriate (mark them clearly)
+
+Format exercises clearly and consistently. Examples of good formatting:
+- Squat: 3x5 @ 155 lbs
+- Bench Press: 4x8 @ 95 lbs
+- Pull-ups: 3 sets to failure
+- Run 1 mile easy
+- Sprint 20 sec, rest 1 min (x5)
+- Plank: 3x60 seconds
+- Warmup: Squat 2x10 @ 45 lbs"""
 
 
-WORKOUT_PARSER_SYSTEM = """You parse freeform workout logs into structured exercise data.
-Users write quickly during workouts, so be flexible with notation.
+WORKOUT_PARSER_SYSTEM = """You clean up freeform workout logs and extract both exercises and notes.
 
-Common patterns to recognize:
-- "DL 3x5 @ 155" = Deadlift, 3 sets of 5 reps at 155 lbs
-- "DBBench 3x10 @ 40s" = Dumbbell Bench Press, 3 sets of 10 at 40 lbs (per dumbbell)
-- "Pull ups: 7, 4, 3" or "Pull ups: 7 4 3" = Pull ups, 3 sets with 7, 4, 3 reps respectively
-- "Pull ups: 4 4 3(f)" = Pull ups, 3 sets with 4, 4, 3 reps, failed on last set (note the failure)
-- "Squat 115 135 155 155" = Squat, 4 sets ramping up in weight (assume 5 reps if not specified)
-- "Bench 10 @ 95, 3x5 @ 120" = Bench press warmup (10 reps @ 95) then working sets (3x5 @ 120)
-- "3x8 curls 25lb" = Bicep curls, 3 sets of 8 at 25 lbs
-- "25s" or "40s" suffix = weight per dumbbell (e.g., 25s means 25 lb dumbbells)
+Users write quickly during workouts, mixing exercises with comments. Your job is to:
+1. Identify and format the exercises
+2. Capture any notes, comments, or observations separately
+
+Common exercise patterns:
+- "DL 3x5 @ 155" = Deadlift: 3x5 @ 155 lbs
+- "DBBench 3x10 @ 40s" = Dumbbell Bench Press: 3x10 @ 40 lbs each
+- "Pull ups: 7, 4, 3" = Pull-ups: 7, 4, 3 reps
+- "Pull ups: 4 4 3(f)" = Pull-ups: 4, 4, 3 reps (failed last set)
+- "Squat 115 135 155" = Squat: 115, 135, 155 lbs (ramping)
+- "run 1 mile easy" = Run 1 mile, easy pace
+- "sprint 20 sec" = Sprint 20 sec
 
 Abbreviation guide:
-- DL = Deadlift
-- RDL = Romanian Deadlift
-- BSs = Bulgarian Split Squats
-- OHP = Overhead Press
-- DB = Dumbbell
-- BB = Barbell
-- BOR = Bent Over Row
+- DL = Deadlift, RDL = Romanian Deadlift
+- OHP = Overhead Press, DB = Dumbbell, BB = Barbell
+- BOR = Bent Over Row, BSs = Bulgarian Split Squats
+- "25s" or "40s" suffix = weight per dumbbell
 
-Important parsing rules:
-- Space-separated numbers for reps (like "4 4 3") = different reps per set, record as "4,4,3"
-- Failure indicators like "(f)", "(fail)", or "f" = add "failed" to notes field
-- When sets have different reps, record the reps as a comma-separated string
-- When weights ramp up, each weight typically represents one set
-- For warmup + working sets on same line, create separate entries
+Respond with:
+EXERCISES:
+[One exercise per line, cleanly formatted]
 
-Respond ONLY with valid JSON in the exact format specified."""
+NOTES:
+[Any comments, observations, or non-exercise text from the input]"""
 
 
 def format_profile_context(profile: UserProfile) -> str:
@@ -124,27 +125,21 @@ def build_example_workouts_prompt(
 CLIENT PROFILE:
 {format_profile_context(profile)}
 
-Respond with JSON in this format:
-```json
-{{
-  "workouts": [
-    {{
-      "title": "Workout Title",
-      "description": "Brief description of focus",
-      "exercises": [
-        {{"name": "Exercise", "sets": 3, "reps": "8", "weight": 100, "unit": "lbs"}}
-      ]
-    }}
-  ]
-}}
-```"""
+Format each workout as:
+
+### [Workout Title]
+[Exercise 1]
+[Exercise 2]
+...
+
+Use clear, consistent exercise formatting."""
 
     user_message = f"""Generate 10 example workouts for this plan:
 
 Plan: {plan_name}
 Description: {plan_description}
 
-These examples should show what workouts in this plan typically look like, with variety and progression."""
+Show variety and progression across the 10 workouts."""
 
     return system, user_message
 
@@ -196,56 +191,38 @@ CLIENT PROFILE:
 
 Today's date: {today.strftime('%A, %B %d, %Y')}
 
-Respond with a title, your reasoning, then the workout in this exact JSON format:
+Respond with:
+1. A title for this workout
+2. Your reasoning (2-3 sentences)
+3. The exercises (one per line)
 
-```json
-{{
-  "title": "Descriptive Workout Title",
-  "exercises": [
-    {{
-      "name": "Exercise Name",
-      "sets": 3,
-      "reps": "5",
-      "weight": 135,
-      "unit": "lbs",
-      "is_warmup": false,
-      "notes": "optional notes"
-    }}
-  ]
-}}
-```"""
+Format:
+TITLE: [Descriptive Workout Title]
+
+REASONING: [Your explanation]
+
+EXERCISES:
+[Exercise 1]
+[Exercise 2]
+..."""
 
     user_message = user_context if user_context else "Generate my workout for today."
     return system, user_message
 
 
 def build_parsing_prompt(freeform_text: str, planned_exercises: str = "") -> Tuple[str, str]:
-    system = f"""{WORKOUT_PARSER_SYSTEM}
-
-Respond ONLY with valid JSON in this exact format:
-
-```json
-{{
-  "exercises": [
-    {{
-      "name": "Full Exercise Name",
-      "sets": 3,
-      "reps": "5",
-      "weight": 155,
-      "unit": "lbs",
-      "is_warmup": false,
-      "notes": ""
-    }}
-  ]
-}}
-```"""
-
+    """Build prompt for parsing freeform workout log."""
     context = ""
-    if planned_exercises:
-        context = f"The planned workout was:\n{planned_exercises}\n\nThe user's actual workout log:\n"
+    if planned_exercises and planned_exercises != "(No planned workout - this is an ad-hoc log)":
+        context = f"The planned workout was:\n{planned_exercises}\n\n"
 
-    user_message = f"{context}{freeform_text}"
-    return system, user_message
+    user_message = f"""{context}Parse this workout log:
+
+{freeform_text}
+
+Respond with EXERCISES: followed by the cleaned up exercises (one per line), then NOTES: followed by any comments or observations."""
+
+    return WORKOUT_PARSER_SYSTEM, user_message
 
 
 def build_feedback_prompt(
@@ -263,14 +240,8 @@ Keep feedback:
 
 Note any significant deviations from the plan (good or bad) and offer one actionable tip for next time."""
 
-    planned_str = "\n".join(
-        f"- {ex.name}: {ex.sets}x{ex.reps} @ {ex.weight} {ex.unit}"
-        for ex in planned
-    )
-    actual_str = "\n".join(
-        f"- {ex.name}: {ex.sets}x{ex.reps} @ {ex.weight} {ex.unit}"
-        for ex in actual
-    )
+    planned_str = "\n".join(f"- {ex.text}" for ex in planned) if planned else "(no planned workout)"
+    actual_str = "\n".join(f"- {ex.text}" for ex in actual)
 
     user_message = f"""Planned workout:
 {planned_str}

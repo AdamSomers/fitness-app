@@ -6,13 +6,7 @@ from typing import Literal, Optional, List
 
 @dataclass
 class ExerciseEntry:
-    name: str
-    sets: Optional[int] = None
-    reps: Optional[str] = None
-    weight: Optional[float] = None
-    unit: Literal["lbs", "kg", "bodyweight", "seconds"] = "lbs"
-    is_warmup: bool = False
-    notes: Optional[str] = None
+    text: str  # Full exercise description (e.g., "Squat: 3x5 @ 155 lbs")
     order_index: int = 0
     entry_type: Literal["planned", "actual"] = "actual"
     id: Optional[int] = None

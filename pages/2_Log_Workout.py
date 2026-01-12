@@ -17,8 +17,8 @@ logger = WorkoutLogger()
 # Check for a planned workout
 planned = session_repo.get_latest_planned()
 
-if "parsed_exercises" not in st.session_state:
-    st.session_state.parsed_exercises = None
+if "parsed_result" not in st.session_state:
+    st.session_state.parsed_result = None
 
 # Mode selection
 if planned:
@@ -42,9 +42,7 @@ if use_planned and planned:
 
     with st.expander("View planned workout", expanded=False):
         for ex in planned_exercises:
-            weight_str = f" @ {ex.weight} {ex.unit}" if ex.weight else ""
-            warmup_str = " (warmup)" if ex.is_warmup else ""
-            st.write(f"- {ex.name}: {ex.sets}x{ex.reps}{weight_str}{warmup_str}")
+            st.write(f"- {ex.text}")
 
     st.divider()
 
@@ -69,18 +67,22 @@ if not use_planned:
 st.subheader("What did you do?")
 st.markdown(
     """
-Enter your workout in freeform text. Examples:
-- `DL 3x5 @ 155`
-- `DBBench 3x10 @ 40s`
-- `Squat 115 135 155 155` (ramping sets)
-- `Pull ups: 7, 4, 3`
+Enter your workout - exercises, notes, comments, anything:
+```
+Felt tired today but pushed through
+DL 3x5 @ 155
+Bench was hard
+DBBench 3x10 @ 40s
+Pull ups: 7, 4, 3
+Had to cut it short
+```
 """
 )
 
 freeform = st.text_area(
     "Workout log",
-    placeholder="DL 3x5 @ 155\nDBBench 3x10 @ 40s\nPull ups: 7, 4, 3",
-    height=150,
+    placeholder="DL 3x5 @ 155\nBench 3x8 @ 95\nFelt strong today",
+    height=200,
     label_visibility="collapsed",
 )
 
@@ -90,67 +92,47 @@ if st.button("Parse Workout"):
     else:
         with st.spinner("Parsing your workout..."):
             try:
-                parsed = logger.parse_freeform(
+                exercises, notes = logger.parse_freeform(
                     freeform,
                     planned_exercises if use_planned else None
                 )
-                st.session_state.parsed_exercises = parsed
+                st.session_state.parsed_result = {"exercises": exercises, "notes": notes}
             except Exception as e:
                 st.error(f"Error parsing workout: {e}")
 
-if st.session_state.parsed_exercises:
+if st.session_state.parsed_result:
+    result = st.session_state.parsed_result
     st.divider()
-    st.subheader("Confirm Exercises")
-    st.markdown("Edit if the parsing wasn't quite right:")
+    st.subheader("Confirm Workout")
 
-    UNITS = ["lbs", "kg", "bodyweight", "seconds"]
+    st.markdown("**Exercises** (edit if needed, one per line):")
+    exercise_text = "\n".join(ex.text for ex in result["exercises"])
+    edited_text = st.text_area(
+        "Exercises",
+        value=exercise_text,
+        height=200,
+        label_visibility="collapsed",
+        key="confirm_exercises",
+    )
 
-    # Column headers
-    header_cols = st.columns([3, 1, 1, 1, 1, 2])
-    header_cols[0].markdown("**Exercise**")
-    header_cols[1].markdown("**Sets**")
-    header_cols[2].markdown("**Reps**")
-    header_cols[3].markdown("**Weight**")
-    header_cols[4].markdown("**Unit**")
-    header_cols[5].markdown("**Notes**")
-
-    edited_exercises = []
-    for i, ex in enumerate(st.session_state.parsed_exercises):
-        with st.container():
-            cols = st.columns([3, 1, 1, 1, 1, 2])
-            with cols[0]:
-                name = st.text_input("Exercise", value=ex.name, key=f"actual_name_{i}", label_visibility="collapsed")
-            with cols[1]:
-                sets = st.number_input("Sets", value=ex.sets or 1, min_value=1, key=f"actual_sets_{i}", label_visibility="collapsed")
-            with cols[2]:
-                reps = st.text_input("Reps", value=ex.reps or "", key=f"actual_reps_{i}", label_visibility="collapsed")
-            with cols[3]:
-                weight = st.number_input("Weight", value=float(ex.weight or 0), min_value=0.0, step=5.0, key=f"actual_weight_{i}", label_visibility="collapsed")
-            with cols[4]:
-                unit_index = UNITS.index(ex.unit) if ex.unit in UNITS else 0
-                unit = st.selectbox("Unit", UNITS, index=unit_index, key=f"actual_unit_{i}", label_visibility="collapsed")
-            with cols[5]:
-                ex_notes = st.text_input("Notes", value=ex.notes or "", key=f"actual_notes_{i}", label_visibility="collapsed", placeholder="e.g. failed last rep")
-
-            edited_exercises.append(
-                ExerciseEntry(
-                    name=name,
-                    sets=sets,
-                    reps=reps,
-                    weight=weight if weight > 0 else None,
-                    unit=unit,
-                    is_warmup=ex.is_warmup,
-                    notes=ex_notes if ex_notes else None,
-                    entry_type="actual",
-                )
-            )
+    edited_exercises = [
+        ExerciseEntry(text=line.strip(), entry_type="actual")
+        for line in edited_text.split('\n')
+        if line.strip()
+    ]
 
     st.divider()
     col1, col2 = st.columns(2)
     with col1:
         duration = st.number_input("Duration (minutes)", min_value=0, value=0)
     with col2:
-        notes = st.text_input("Any notes?", placeholder="Felt strong, low energy, etc.")
+        # Pre-populate notes from LLM extraction
+        notes = st.text_area(
+            "Notes",
+            value=result.get("notes", ""),
+            placeholder="How did it feel? Any observations?",
+            height=100,
+        )
 
     if st.button("Save Workout", type="primary"):
         with st.spinner("Saving and generating feedback..."):
@@ -172,7 +154,7 @@ if st.session_state.parsed_exercises:
                     duration=duration if duration > 0 else None,
                 )
 
-            st.session_state.parsed_exercises = None
+            st.session_state.parsed_result = None
 
             st.success("Workout logged!")
 

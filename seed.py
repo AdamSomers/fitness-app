@@ -91,7 +91,7 @@ def seed_workouts(plan_ids):
 
     strength_plan_id = plan_ids.get("Strength Building")
 
-    # Define workout templates
+    # Define workout templates with text-based exercises
     workouts = [
         # Day 1: Lower - 14 days ago
         {
@@ -102,11 +102,11 @@ def seed_workouts(plan_ids):
             "duration_minutes": 55,
             "notes": "Felt good, squats moving well",
             "exercises": [
-                ("Squat", 5, "5", 135, "lbs", True),
-                ("Squat", 3, "5,5,5", 155, "lbs", False),
-                ("Romanian Deadlift", 3, "8", 115, "lbs", False),
-                ("Bulgarian Split Squat", 3, "8", 15, "lbs", False),
-                ("Plank", 2, "60", None, "seconds", False),
+                "Warmup: Squat 1x5 @ 135 lbs",
+                "Squat: 3x5 @ 155 lbs",
+                "Romanian Deadlift: 3x8 @ 115 lbs",
+                "Bulgarian Split Squat: 3x8 @ 15 lbs each",
+                "Plank: 2x60 seconds",
             ],
         },
         # Day 2: Upper - 12 days ago
@@ -118,12 +118,12 @@ def seed_workouts(plan_ids):
             "duration_minutes": 50,
             "notes": "Bench PR attempt next week",
             "exercises": [
-                ("Bench Press", 2, "8", 65, "lbs", True),
-                ("Bench Press", 1, "5", 95, "lbs", True),
-                ("Bench Press", 4, "5", 105, "lbs", False),
-                ("Barbell Bent-Over Row", 3, "8", 95, "lbs", False),
-                ("Pull-ups (Band Assisted)", 3, "7,4,3", None, "bodyweight", False),
-                ("Dumbbell Overhead Press", 3, "10", 25, "lbs", False),
+                "Warmup: Bench Press 2x8 @ 65 lbs",
+                "Warmup: Bench Press 1x5 @ 95 lbs",
+                "Bench Press: 4x5 @ 105 lbs",
+                "Barbell Bent-Over Row: 3x8 @ 95 lbs",
+                "Pull-ups (Band Assisted): 7, 4, 3 reps",
+                "Dumbbell Overhead Press: 3x10 @ 25 lbs each",
             ],
         },
         # Day 3: Full - 10 days ago
@@ -135,13 +135,13 @@ def seed_workouts(plan_ids):
             "duration_minutes": 60,
             "notes": "Full body day, kept intensity moderate",
             "exercises": [
-                ("Deadlift", 1, "5", 115, "lbs", True),
-                ("Deadlift", 1, "5", 135, "lbs", True),
-                ("Deadlift", 3, "5", 155, "lbs", False),
-                ("Dumbbell Bench Press", 3, "10", 40, "lbs", False),
-                ("Dumbbell Row", 3, "8", 35, "lbs", False),
-                ("Walking Lunges", 3, "20", 20, "lbs", False),
-                ("Bicycle Crunches", 1, "150", None, "bodyweight", False),
+                "Warmup: Deadlift 1x5 @ 115 lbs",
+                "Warmup: Deadlift 1x5 @ 135 lbs",
+                "Deadlift: 3x5 @ 155 lbs",
+                "Dumbbell Bench Press: 3x10 @ 40 lbs each",
+                "Dumbbell Row: 3x8 @ 35 lbs",
+                "Walking Lunges: 3x20 steps @ 20 lbs",
+                "Bicycle Crunches: 3x50",
             ],
         },
         # Day 4: Lower - 7 days ago
@@ -153,12 +153,12 @@ def seed_workouts(plan_ids):
             "duration_minutes": 52,
             "notes": "Progressed squat weight",
             "exercises": [
-                ("Squat", 1, "5", 115, "lbs", True),
-                ("Squat", 1, "5", 135, "lbs", True),
-                ("Squat", 3, "5,5,5", 160, "lbs", False),
-                ("Romanian Deadlift", 3, "8", 125, "lbs", False),
-                ("Bulgarian Split Squat", 3, "8", 20, "lbs", False),
-                ("Dead Bugs", 2, "10", None, "bodyweight", False),
+                "Warmup: Squat 1x5 @ 115 lbs",
+                "Warmup: Squat 1x5 @ 135 lbs",
+                "Squat: 3x5 @ 160 lbs",
+                "Romanian Deadlift: 3x8 @ 125 lbs",
+                "Bulgarian Split Squat: 3x8 @ 20 lbs each",
+                "Dead Bugs: 2x10 each side",
             ],
         },
         # Day 5: Upper - 5 days ago
@@ -170,12 +170,12 @@ def seed_workouts(plan_ids):
             "duration_minutes": 48,
             "notes": "Bench felt strong, rows need work",
             "exercises": [
-                ("Bench Press", 1, "10", 95, "lbs", True),
-                ("Bench Press", 3, "5", 120, "lbs", False),
-                ("Barbell Bent-Over Row", 3, "5", 115, "lbs", False, "failed at 4 on last set"),
-                ("Pull-ups (Band Assisted)", 3, "5,5,4", None, "bodyweight", False),
-                ("Dumbbell Overhead Press", 3, "10", 30, "lbs", False),
-                ("Dumbbell Curl", 3, "10", 25, "lbs", False),
+                "Warmup: Bench Press 1x10 @ 95 lbs",
+                "Bench Press: 3x5 @ 120 lbs",
+                "Barbell Bent-Over Row: 3x5 @ 115 lbs (failed at 4 on last set)",
+                "Pull-ups (Band Assisted): 5, 5, 4 reps",
+                "Dumbbell Overhead Press: 3x10 @ 30 lbs each",
+                "Dumbbell Curl: 3x10 @ 25 lbs each",
             ],
         },
         # Day 6: Full - 3 days ago
@@ -187,14 +187,14 @@ def seed_workouts(plan_ids):
             "duration_minutes": 58,
             "notes": "Deadlift PR! 165x5",
             "exercises": [
-                ("Deadlift", 1, "5", 115, "lbs", True),
-                ("Deadlift", 1, "5", 135, "lbs", True),
-                ("Deadlift", 1, "5", 155, "lbs", False),
-                ("Deadlift", 2, "5", 165, "lbs", False, "PR!"),
-                ("Dumbbell Bench Press", 3, "10", 40, "lbs", False),
-                ("Dumbbell Row", 3, "8", 40, "lbs", False),
-                ("Plank", 1, "120", None, "seconds", False),
-                ("Bird Dogs", 2, "10", None, "bodyweight", False),
+                "Warmup: Deadlift 1x5 @ 115 lbs",
+                "Warmup: Deadlift 1x5 @ 135 lbs",
+                "Deadlift: 1x5 @ 155 lbs",
+                "Deadlift: 2x5 @ 165 lbs (PR!)",
+                "Dumbbell Bench Press: 3x10 @ 40 lbs each",
+                "Dumbbell Row: 3x8 @ 40 lbs",
+                "Plank: 2x60 seconds",
+                "Bird Dogs: 2x10 each side",
             ],
         },
     ]
@@ -212,18 +212,11 @@ def seed_workouts(plan_ids):
         )
         session_id = session_repo.create(session)
 
-        # Create exercises (both planned and actual are the same for seeded data)
+        # Create exercises
         exercises = []
-        for i, ex_data in enumerate(workout["exercises"]):
-            notes = ex_data[6] if len(ex_data) > 6 else None
+        for i, text in enumerate(workout["exercises"]):
             entry = ExerciseEntry(
-                name=ex_data[0],
-                sets=ex_data[1],
-                reps=ex_data[2],
-                weight=ex_data[3],
-                unit=ex_data[4],
-                is_warmup=ex_data[5],
-                notes=notes,
+                text=text,
                 order_index=i,
             )
             exercises.append(entry)

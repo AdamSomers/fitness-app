@@ -21,9 +21,13 @@ if not profile or not profile.equipment:
     st.page_link("pages/4_Profile.py", label="Go to Profile", icon="👤")
     st.stop()
 
+# Track if user wants to generate despite existing workout
+if "force_generate" not in st.session_state:
+    st.session_state.force_generate = False
+
 # Check for existing workout today
 existing = session_repo.get_by_date(date.today())
-if existing:
+if existing and not st.session_state.force_generate:
     if existing.status == "planned":
         st.info("You already have a planned workout for today.")
         exercises = exercise_repo.get_by_session(existing.id, entry_type="planned")
@@ -42,6 +46,7 @@ if existing:
             st.write(f"- {ex.text}")
 
         if st.button("Generate New Workout", type="secondary"):
+            st.session_state.force_generate = True
             if "generated_workout" in st.session_state:
                 del st.session_state["generated_workout"]
             st.rerun()
@@ -50,9 +55,9 @@ if existing:
     elif existing.status == "completed":
         st.success("You've already completed today's workout!")
         if st.button("Generate Another Workout"):
-            pass
-        else:
-            st.stop()
+            st.session_state.force_generate = True
+            st.rerun()
+        st.stop()
 
 if "generated_workout" not in st.session_state:
     st.session_state.generated_workout = None
@@ -126,4 +131,5 @@ if st.session_state.generated_workout:
         session_id = generator.save_session(session)
         st.success("Workout saved! Go to Log Workout when you're done.")
         st.session_state.generated_workout = None
+        st.session_state.force_generate = False
         st.rerun()

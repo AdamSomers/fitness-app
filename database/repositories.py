@@ -2,8 +2,11 @@ from datetime import date, datetime
 from typing import Optional, List
 import sqlite3
 
-from .connection import get_connection
+from .connection import get_connection, init_db
 from models.domain import UserProfile, WorkoutSession, ExerciseEntry, Plan
+
+# Ensure database exists on first import
+init_db()
 
 
 class ProfileRepository:

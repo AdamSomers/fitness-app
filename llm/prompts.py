@@ -60,7 +60,7 @@ Important guidelines:
 - Progress weights gradually based on history
 - Respect equipment limitations
 - Account for recovery - don't overwork muscle groups trained recently
-- Include warmup exercises when appropriate (mark them clearly)
+- Always include a warmup section before the main exercises (unless user requests no warmup)
 
 Format exercises clearly and consistently. Examples of good formatting:
 - Squat: 3x5 @ 155 lbs

@@ -16,7 +16,9 @@ CREATE TABLE IF NOT EXISTS plans (
     name TEXT NOT NULL,
     description TEXT,
     is_active BOOLEAN DEFAULT 1,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    queued_session_id INTEGER,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (queued_session_id) REFERENCES workout_sessions(id) ON DELETE SET NULL
 );
 
 -- Workout sessions

@@ -7,7 +7,7 @@ from models.domain import ExerciseEntry
 
 st.set_page_config(page_title="Generate Workout - Fitness AI", page_icon="💪")
 
-st.header("Generate Today's Workout")
+st.header("Generate Workout")
 
 profile_repo = ProfileRepository()
 session_repo = SessionRepository()
@@ -21,58 +21,28 @@ if not profile or not profile.equipment:
     st.page_link("pages/4_Profile.py", label="Go to Profile", icon="👤")
     st.stop()
 
-# Track if user wants to generate despite existing workout
-if "force_generate" not in st.session_state:
-    st.session_state.force_generate = False
-
-# Check for existing workout today
-existing = session_repo.get_by_date(date.today())
-if existing and not st.session_state.force_generate:
-    if existing.status == "planned":
-        st.info("You already have a planned workout for today.")
-        exercises = exercise_repo.get_by_session(existing.id, entry_type="planned")
-
-        title_display = existing.title or "Workout"
-        if existing.plan_name:
-            st.subheader(f"{title_display} ({existing.plan_name})")
-        else:
-            st.subheader(title_display)
-
-        if existing.llm_reasoning:
-            with st.expander("Why this workout?"):
-                st.write(existing.llm_reasoning)
-
-        for ex in exercises:
-            st.write(f"- {ex.text}")
-
-        if st.button("Generate New Workout", type="secondary"):
-            st.session_state.force_generate = True
-            if "generated_workout" in st.session_state:
-                del st.session_state["generated_workout"]
-            st.rerun()
-        st.stop()
-
-    elif existing.status == "completed":
-        st.success("You've already completed today's workout!")
-        if st.button("Generate Another Workout"):
-            st.session_state.force_generate = True
-            st.rerun()
-        st.stop()
+# Check for active plans
+plans = plan_repo.list_active()
+if not plans:
+    st.warning("Please create a plan first.")
+    st.page_link("pages/5_Plans.py", label="Go to Plans", icon="📋")
+    st.stop()
 
 if "generated_workout" not in st.session_state:
     st.session_state.generated_workout = None
 
-# Plan selection
-plans = plan_repo.list_active()
-plan_options = {"No plan": None}
-plan_options.update({p.name: p.id for p in plans})
-
+# Plan selection (required)
+plan_options = {p.name: p for p in plans}
 selected_plan_name = st.selectbox(
     "Select a plan",
     options=list(plan_options.keys()),
-    help="Choose a training plan to generate a workout for, or 'No plan' for a general workout",
+    help="Choose a training plan to generate a workout for",
 )
-selected_plan_id = plan_options[selected_plan_name]
+selected_plan = plan_options[selected_plan_name]
+
+# Show info if plan already has a queued workout
+if selected_plan.queued_session_id:
+    st.info(f"**{selected_plan_name}** already has a queued workout. Generating a new one will replace it.")
 
 user_context = st.text_area(
     "Any context for today?",
@@ -83,7 +53,7 @@ user_context = st.text_area(
 if st.button("Generate Workout", type="primary"):
     with st.spinner("Generating your personalized workout..."):
         try:
-            session = generator.generate(plan_id=selected_plan_id, user_context=user_context)
+            session = generator.generate(plan_id=selected_plan.id, user_context=user_context)
             st.session_state.generated_workout = session
         except Exception as e:
             st.error(f"Error generating workout: {e}")
@@ -99,8 +69,7 @@ if st.session_state.generated_workout:
         help="Edit the workout title if needed",
     )
 
-    if selected_plan_name != "No plan":
-        st.caption(f"Plan: {selected_plan_name}")
+    st.caption(f"Plan: {selected_plan_name}")
 
     if session.llm_reasoning:
         with st.expander("Why this workout?", expanded=True):
@@ -125,11 +94,26 @@ if st.session_state.generated_workout:
     ]
 
     st.divider()
-    if st.button("Save Workout Plan", type="primary"):
-        session.planned_exercises = edited_exercises
-        session.title = edited_title
-        session_id = generator.save_session(session)
-        st.success("Workout saved! Go to Log Workout when you're done.")
-        st.session_state.generated_workout = None
-        st.session_state.force_generate = False
-        st.rerun()
+
+    # Action buttons
+    col1, col2 = st.columns(2)
+    with col1:
+        if st.button("Queue for later", type="secondary"):
+            session.planned_exercises = edited_exercises
+            session.title = edited_title
+            session_id = generator.save_session(session)
+            plan_repo.queue_workout(selected_plan.id, session_id)
+            st.success(f"Workout queued for **{selected_plan_name}**!")
+            st.session_state.generated_workout = None
+            st.rerun()
+
+    with col2:
+        if st.button("Log this workout", type="primary"):
+            session.planned_exercises = edited_exercises
+            session.title = edited_title
+            session_id = generator.save_session(session)
+            plan_repo.queue_workout(selected_plan.id, session_id)
+            # Set session state to pre-fill log page
+            st.session_state.log_plan_id = selected_plan.id
+            st.session_state.generated_workout = None
+            st.switch_page("pages/2_Log_Workout.py")

@@ -93,6 +93,67 @@ class PlanRepository:
         conn.commit()
         conn.close()
 
+    def queue_workout(self, plan_id: int, session_id: int) -> None:
+        """Set the queued workout for a plan."""
+        conn = get_connection()
+        conn.execute(
+            "UPDATE plans SET queued_session_id = ? WHERE id = ?",
+            (session_id, plan_id),
+        )
+        conn.commit()
+        conn.close()
+
+    def clear_queue(self, plan_id: int) -> None:
+        """Clear the queued workout for a plan."""
+        conn = get_connection()
+        conn.execute(
+            "UPDATE plans SET queued_session_id = NULL WHERE id = ?",
+            (plan_id,),
+        )
+        conn.commit()
+        conn.close()
+
+    def get_queued_session(self, plan_id: int) -> Optional[WorkoutSession]:
+        """Get the queued workout session for a plan."""
+        conn = get_connection()
+        row = conn.execute(
+            """
+            SELECT ws.*, p.name as plan_name
+            FROM plans pl
+            JOIN workout_sessions ws ON pl.queued_session_id = ws.id
+            LEFT JOIN plans p ON ws.plan_id = p.id
+            WHERE pl.id = ?
+            """,
+            (plan_id,),
+        ).fetchone()
+        conn.close()
+        if row is None:
+            return None
+        return self._row_to_session(row)
+
+    def _row_to_session(self, row: sqlite3.Row) -> WorkoutSession:
+        """Convert a row to WorkoutSession (used by get_queued_session)."""
+        created_at = None
+        if row["created_at"]:
+            created_at = datetime.fromisoformat(row["created_at"])
+        completed_at = None
+        if row["completed_at"]:
+            completed_at = datetime.fromisoformat(row["completed_at"])
+        return WorkoutSession(
+            id=row["id"],
+            plan_id=row["plan_id"],
+            title=row["title"],
+            date=date.fromisoformat(row["date"]),
+            status=row["status"],
+            notes=row["notes"],
+            duration_minutes=row["duration_minutes"],
+            user_context=row["user_context"],
+            llm_reasoning=row["llm_reasoning"],
+            created_at=created_at,
+            completed_at=completed_at,
+            plan_name=row["plan_name"] if "plan_name" in row.keys() else None,
+        )
+
     def _row_to_plan(self, row: sqlite3.Row) -> Plan:
         created_at = None
         if row["created_at"]:
@@ -102,6 +163,7 @@ class PlanRepository:
             name=row["name"],
             description=row["description"] or "",
             is_active=bool(row["is_active"]),
+            queued_session_id=row["queued_session_id"],
             created_at=created_at,
         )
 

@@ -14,59 +14,74 @@ exercise_repo = ExerciseRepository()
 plan_repo = PlanRepository()
 logger = WorkoutLogger()
 
-# Check for a planned workout
-planned = session_repo.get_latest_planned()
+# Check for active plans
+plans = plan_repo.list_active()
+if not plans:
+    st.warning("Please create a plan first.")
+    st.page_link("pages/5_Plans.py", label="Go to Plans", icon="📋")
+    st.stop()
 
 if "parsed_result" not in st.session_state:
     st.session_state.parsed_result = None
 
-# Mode selection
-if planned:
-    mode = st.radio(
-        "What would you like to log?",
-        ["Log planned workout", "Log a different workout"],
-        horizontal=True,
-    )
-    use_planned = mode == "Log planned workout"
-else:
-    use_planned = False
-    st.info("No planned workout found. Log your workout below.")
+# Plan selection (required)
+plan_options = {p.name: p for p in plans}
+plan_names = list(plan_options.keys())
 
-# Show planned workout details if using it
-planned_exercises = []
-if use_planned and planned:
-    title_display = planned.title or "Workout"
-    plan_display = f" ({planned.plan_name})" if planned.plan_name else ""
-    st.subheader(f"Planned: {planned.date} - {title_display}{plan_display}")
-    planned_exercises = exercise_repo.get_by_session(planned.id, entry_type="planned")
+# Check if coming from Generate page with a specific plan
+default_index = 0
+if "log_plan_id" in st.session_state and st.session_state.log_plan_id:
+    for i, plan in enumerate(plans):
+        if plan.id == st.session_state.log_plan_id:
+            default_index = i
+            break
+    # Clear the session state
+    st.session_state.log_plan_id = None
 
-    with st.expander("View planned workout", expanded=False):
-        for ex in planned_exercises:
+selected_plan_name = st.selectbox(
+    "Select a plan",
+    options=plan_names,
+    index=default_index,
+    help="Choose which plan this workout is for",
+)
+selected_plan = plan_options[selected_plan_name]
+
+# Check for queued workout
+queued_session = plan_repo.get_queued_session(selected_plan.id)
+queued_exercises = []
+use_queued = False
+prefill_text = ""
+
+if queued_session:
+    queued_exercises = exercise_repo.get_by_session(queued_session.id, entry_type="planned")
+    prefill_text = "\n".join(ex.text for ex in queued_exercises)
+
+    st.info(f"**{selected_plan_name}** has a queued workout: **{queued_session.title or 'Workout'}**")
+
+    with st.expander("View queued workout", expanded=False):
+        for ex in queued_exercises:
             st.write(f"- {ex.text}")
 
-    st.divider()
-
-# Ad-hoc workout options (plan and title)
-if not use_planned:
-    col1, col2 = st.columns(2)
-    with col1:
-        plans = plan_repo.list_active()
-        plan_options = {"No plan": None}
-        plan_options.update({p.name: p.id for p in plans})
-        selected_plan_name = st.selectbox(
-            "Plan (optional)",
-            options=list(plan_options.keys()),
-        )
-        selected_plan_id = plan_options[selected_plan_name]
-    with col2:
-        workout_title = st.text_input("Workout title", value="Workout")
+    mode = st.radio(
+        "What would you like to log?",
+        ["Log queued workout", "Log something else"],
+        horizontal=True,
+    )
+    use_queued = mode == "Log queued workout"
 
     st.divider()
+
+# Workout title input
+workout_title = st.text_input("Workout title", value=queued_session.title if queued_session else "Workout")
 
 # Freeform input
 st.subheader("What did you do?")
-st.markdown(
-    """
+
+if use_queued:
+    st.markdown("The queued workout has been pre-filled. Edit as needed to match what you actually did.")
+else:
+    st.markdown(
+        """
 Enter your workout - exercises, notes, comments, anything:
 ```
 Felt tired today but pushed through
@@ -74,13 +89,13 @@ DL 3x5 @ 155
 Bench was hard
 DBBench 3x10 @ 40s
 Pull ups: 7, 4, 3
-Had to cut it short
 ```
 """
-)
+    )
 
 freeform = st.text_area(
     "Workout log",
+    value=prefill_text if use_queued else "",
     placeholder="DL 3x5 @ 155\nBench 3x8 @ 95\nFelt strong today",
     height=200,
     label_visibility="collapsed",
@@ -94,7 +109,7 @@ if st.button("Parse Workout"):
             try:
                 exercises, notes = logger.parse_freeform(
                     freeform,
-                    planned_exercises if use_planned else None
+                    queued_exercises if use_queued else None
                 )
                 st.session_state.parsed_result = {"exercises": exercises, "notes": notes}
             except Exception as e:
@@ -136,23 +151,26 @@ if st.session_state.parsed_result:
 
     if st.button("Save Workout", type="primary"):
         with st.spinner("Saving and generating feedback..."):
-            if use_planned and planned:
-                # Complete existing planned session
+            if use_queued and queued_session:
+                # Complete existing queued session
                 session = logger.complete_session(
-                    planned.id,
+                    queued_session.id,
                     edited_exercises,
                     notes=notes,
                     duration=duration if duration > 0 else None,
                 )
             else:
-                # Create new ad-hoc session
+                # Create new session for the plan
                 session = logger.create_adhoc_session(
                     edited_exercises,
                     title=workout_title,
-                    plan_id=selected_plan_id,
+                    plan_id=selected_plan.id,
                     notes=notes,
                     duration=duration if duration > 0 else None,
                 )
+
+            # Clear the queue for this plan
+            plan_repo.clear_queue(selected_plan.id)
 
             st.session_state.parsed_result = None
 

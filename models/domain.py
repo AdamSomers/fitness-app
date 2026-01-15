@@ -18,6 +18,7 @@ class Plan:
     description: str = ""
     is_active: bool = True
     id: Optional[int] = None
+    queued_session_id: Optional[int] = None
     created_at: Optional[datetime] = None
 
 

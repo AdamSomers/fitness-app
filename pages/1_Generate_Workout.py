@@ -30,6 +30,17 @@ if not plans:
 
 if "generated_workout" not in st.session_state:
     st.session_state.generated_workout = None
+if "just_queued_plan" not in st.session_state:
+    st.session_state.just_queued_plan = None
+
+# Show success message if we just queued a workout
+just_queued = False
+if st.session_state.just_queued_plan:
+    plan_name = st.session_state.just_queued_plan
+    st.session_state.just_queued_plan = None
+    st.success(f"Workout queued for **{plan_name}**!")
+    st.page_link("pages/2_Log_Workout.py", label="Log your workout", icon="📝")
+    just_queued = True
 
 # Plan selection (required)
 plan_options = {p.name: p for p in plans}
@@ -40,8 +51,8 @@ selected_plan_name = st.selectbox(
 )
 selected_plan = plan_options[selected_plan_name]
 
-# Show info if plan already has a queued workout
-if selected_plan.queued_session_id:
+# Show info if plan already has a queued workout (but not if we just queued one)
+if selected_plan.queued_session_id and not just_queued:
     st.info(f"**{selected_plan_name}** already has a queued workout. Generating a new one will replace it.")
 
 user_context = st.text_area(
@@ -103,7 +114,7 @@ if st.session_state.generated_workout:
             session.title = edited_title
             session_id = generator.save_session(session)
             plan_repo.queue_workout(selected_plan.id, session_id)
-            st.success(f"Workout queued for **{selected_plan_name}**!")
+            st.session_state.just_queued_plan = selected_plan_name
             st.session_state.generated_workout = None
             st.rerun()
 

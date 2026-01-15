@@ -3,6 +3,7 @@ from datetime import date
 
 from database.repositories import ProfileRepository, SessionRepository, ExerciseRepository, PlanRepository
 from services.workout_generator import WorkoutGenerator
+from services.history import HistoryService
 from models.domain import ExerciseEntry
 
 st.set_page_config(page_title="Generate Workout - Fitness AI", page_icon="💪")
@@ -28,6 +29,7 @@ session_repo = SessionRepository()
 exercise_repo = ExerciseRepository()
 plan_repo = PlanRepository()
 generator = WorkoutGenerator()
+history_service = HistoryService()
 
 profile = profile_repo.get()
 if not profile or not profile.equipment:
@@ -72,6 +74,38 @@ selected_plan = plan_options[selected_plan_name]
 # Show info if plan already has a queued workout (but not if we just queued one)
 if selected_plan.queued_session_id and not just_queued:
     st.info(f"**{selected_plan_name}** already has a queued workout. Queing a new one will replace it.")
+
+# Show recent workouts for this plan (fetch more and slice to ensure we get 3 after filtering)
+recent_sessions = history_service.get_sessions(
+    plan_id=selected_plan.id,
+    status="completed",
+)[:3]
+st.subheader("Recent Workouts")
+if recent_sessions:
+    for session in recent_sessions:
+        status_emoji = {"completed": "✅", "planned": "📋", "skipped": "⏭️"}.get(session.status, "❓")
+        title_display = session.title or "Workout"
+
+        with st.expander(f"{status_emoji} {session.date} - {title_display}"):
+            if session.duration_minutes:
+                st.write(f"**Duration:** {session.duration_minutes} minutes")
+            if session.notes:
+                st.write(f"**Notes:** {session.notes}")
+
+            actual = exercise_repo.get_by_session(session.id, entry_type="actual")
+            planned = exercise_repo.get_by_session(session.id, entry_type="planned")
+
+            if actual:
+                st.markdown("**Actual Exercises:**")
+                for ex in actual:
+                    st.write(f"- {ex.text}")
+            elif planned:
+                st.markdown("**Planned Exercises:**")
+                for ex in planned:
+                    st.write(f"- {ex.text}")
+else:
+    st.caption("No completed workouts yet for this plan.")
+st.page_link("pages/3_History.py", label="See more of your workout history")
 
 user_context = st.text_area(
     "Any context for today?",

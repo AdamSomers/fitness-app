@@ -94,12 +94,24 @@ class PlanRepository:
         conn.close()
 
     def queue_workout(self, plan_id: int, session_id: int) -> None:
-        """Set the queued workout for a plan."""
+        """Set the queued workout for a plan. Deletes any existing queued workout."""
         conn = get_connection()
+        # Get existing queued session to delete it
+        row = conn.execute(
+            "SELECT queued_session_id FROM plans WHERE id = ?", (plan_id,)
+        ).fetchone()
+        old_session_id = row["queued_session_id"] if row else None
+
+        # Update the queue pointer
         conn.execute(
             "UPDATE plans SET queued_session_id = ? WHERE id = ?",
             (session_id, plan_id),
         )
+
+        # Delete old queued session if it exists (exercises cascade delete)
+        if old_session_id:
+            conn.execute("DELETE FROM workout_sessions WHERE id = ?", (old_session_id,))
+
         conn.commit()
         conn.close()
 

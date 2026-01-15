@@ -7,6 +7,20 @@ from models.domain import ExerciseEntry
 
 st.set_page_config(page_title="Generate Workout - Fitness AI", page_icon="💪")
 
+
+@st.dialog("Replace queued workout?")
+def confirm_replace_dialog(action: str):
+    """Confirmation dialog for replacing an existing queued workout."""
+    st.write("This plan already has a queued workout. Do you want to replace it?")
+    col1, col2 = st.columns(2)
+    with col1:
+        if st.button("Cancel", use_container_width=True):
+            st.rerun()
+    with col2:
+        if st.button("Replace", type="primary", use_container_width=True):
+            st.session_state.confirmed_action = action
+            st.rerun()
+
 st.header("Generate Workout")
 
 profile_repo = ProfileRepository()
@@ -32,6 +46,10 @@ if "generated_workout" not in st.session_state:
     st.session_state.generated_workout = None
 if "just_queued_plan" not in st.session_state:
     st.session_state.just_queued_plan = None
+if "confirmed_action" not in st.session_state:
+    st.session_state.confirmed_action = None
+if "pending_workout_data" not in st.session_state:
+    st.session_state.pending_workout_data = None
 
 # Show success message if we just queued a workout
 just_queued = False
@@ -53,7 +71,7 @@ selected_plan = plan_options[selected_plan_name]
 
 # Show info if plan already has a queued workout (but not if we just queued one)
 if selected_plan.queued_session_id and not just_queued:
-    st.info(f"**{selected_plan_name}** already has a queued workout. Generating a new one will replace it.")
+    st.info(f"**{selected_plan_name}** already has a queued workout. Queing a new one will replace it.")
 
 user_context = st.text_area(
     "Any context for today?",
@@ -106,25 +124,63 @@ if st.session_state.generated_workout:
 
     st.divider()
 
+    def do_queue():
+        """Queue the workout for later."""
+        data = st.session_state.pending_workout_data
+        session.planned_exercises = data["exercises"]
+        session.title = data["title"]
+        session_id = generator.save_session(session)
+        plan_repo.queue_workout(data["plan_id"], session_id)
+        st.session_state.just_queued_plan = data["plan_name"]
+        st.session_state.generated_workout = None
+        st.session_state.pending_workout_data = None
+        st.session_state.confirmed_action = None
+
+    def do_log():
+        """Queue and navigate to log page."""
+        data = st.session_state.pending_workout_data
+        session.planned_exercises = data["exercises"]
+        session.title = data["title"]
+        session_id = generator.save_session(session)
+        plan_repo.queue_workout(data["plan_id"], session_id)
+        st.session_state.log_plan_id = data["plan_id"]
+        st.session_state.generated_workout = None
+        st.session_state.pending_workout_data = None
+        st.session_state.confirmed_action = None
+        st.switch_page("pages/2_Log_Workout.py")
+
+    # Handle confirmed action from dialog
+    if st.session_state.confirmed_action == "queue":
+        do_queue()
+        st.rerun()
+    elif st.session_state.confirmed_action == "log":
+        do_log()
+
     # Action buttons
     col1, col2 = st.columns(2)
     with col1:
         if st.button("Queue for later", type="secondary"):
-            session.planned_exercises = edited_exercises
-            session.title = edited_title
-            session_id = generator.save_session(session)
-            plan_repo.queue_workout(selected_plan.id, session_id)
-            st.session_state.just_queued_plan = selected_plan_name
-            st.session_state.generated_workout = None
-            st.rerun()
+            st.session_state.pending_workout_data = {
+                "exercises": edited_exercises,
+                "title": edited_title,
+                "plan_id": selected_plan.id,
+                "plan_name": selected_plan_name,
+            }
+            if selected_plan.queued_session_id:
+                confirm_replace_dialog("queue")
+            else:
+                do_queue()
+                st.rerun()
 
     with col2:
         if st.button("Log this workout", type="primary"):
-            session.planned_exercises = edited_exercises
-            session.title = edited_title
-            session_id = generator.save_session(session)
-            plan_repo.queue_workout(selected_plan.id, session_id)
-            # Set session state to pre-fill log page
-            st.session_state.log_plan_id = selected_plan.id
-            st.session_state.generated_workout = None
-            st.switch_page("pages/2_Log_Workout.py")
+            st.session_state.pending_workout_data = {
+                "exercises": edited_exercises,
+                "title": edited_title,
+                "plan_id": selected_plan.id,
+                "plan_name": selected_plan_name,
+            }
+            if selected_plan.queued_session_id:
+                confirm_replace_dialog("log")
+            else:
+                do_log()

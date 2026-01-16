@@ -183,6 +183,33 @@ class TestSessionRepository:
 
         assert len(sessions) == 3
 
+    def test_list_by_date_range_filters_correctly(self, mock_get_connection):
+        repo = SessionRepository()
+        repo.create(WorkoutSession(date=date(2024, 1, 10), title="Before", status="completed"))
+        repo.create(WorkoutSession(date=date(2024, 1, 15), title="In Range", status="completed"))
+        repo.create(WorkoutSession(date=date(2024, 1, 20), title="After", status="planned"))
+
+        # Filter by date range
+        sessions = repo.list_by_date_range(
+            start_date=date(2024, 1, 12),
+            end_date=date(2024, 1, 18),
+        )
+        assert len(sessions) == 1
+        assert sessions[0].title == "In Range"
+
+        # Filter by status
+        sessions = repo.list_by_date_range(status="completed")
+        assert len(sessions) == 2
+
+        # Combined filters
+        sessions = repo.list_by_date_range(
+            start_date=date(2024, 1, 12),
+            end_date=date(2024, 1, 25),
+            status="planned",
+        )
+        assert len(sessions) == 1
+        assert sessions[0].title == "After"
+
     def test_list_completed_filters_status(self, mock_get_connection):
         repo = SessionRepository()
         repo.create(WorkoutSession(date=date(2024, 1, 15), status="planned"))

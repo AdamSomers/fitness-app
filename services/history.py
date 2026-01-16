@@ -18,17 +18,13 @@ class HistoryService:
         plan_id: Optional[int] = None,
         limit: int = 50,
     ) -> List[WorkoutSession]:
-        sessions = self.session_repo.list_recent(limit=limit)
-
-        if start_date:
-            sessions = [s for s in sessions if s.date >= start_date]
-        if end_date:
-            sessions = [s for s in sessions if s.date <= end_date]
-        if status:
-            sessions = [s for s in sessions if s.status == status]
-        if plan_id is not None:
-            sessions = [s for s in sessions if s.plan_id == plan_id]
-
+        sessions = self.session_repo.list_by_date_range(
+            start_date=start_date,
+            end_date=end_date,
+            status=status,
+            plan_id=plan_id,
+            limit=limit,
+        )
         return sessions
 
     def get_session_with_exercises(self, session_id: int) -> Optional[WorkoutSession]:

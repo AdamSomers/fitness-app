@@ -280,6 +280,53 @@ class SessionRepository:
         conn.close()
         return [self._row_to_session(row) for row in rows]
 
+    def list_by_date_range(
+        self,
+        start_date: Optional[date] = None,
+        end_date: Optional[date] = None,
+        status: Optional[str] = None,
+        plan_id: Optional[int] = None,
+        limit: int = 50,
+    ) -> List[WorkoutSession]:
+        """List sessions with filters applied in SQL before the limit."""
+        conn = get_connection()
+
+        conditions = []
+        params = []
+
+        if start_date:
+            conditions.append("ws.date >= ?")
+            params.append(start_date.isoformat())
+        if end_date:
+            conditions.append("ws.date <= ?")
+            params.append(end_date.isoformat())
+        if status:
+            conditions.append("ws.status = ?")
+            params.append(status)
+        if plan_id is not None:
+            conditions.append("ws.plan_id = ?")
+            params.append(plan_id)
+
+        where_clause = ""
+        if conditions:
+            where_clause = "WHERE " + " AND ".join(conditions)
+
+        params.append(limit)
+
+        rows = conn.execute(
+            f"""
+            SELECT ws.*, p.name as plan_name
+            FROM workout_sessions ws
+            LEFT JOIN plans p ON ws.plan_id = p.id
+            {where_clause}
+            ORDER BY ws.date DESC, ws.created_at DESC
+            LIMIT ?
+            """,
+            params,
+        ).fetchall()
+        conn.close()
+        return [self._row_to_session(row) for row in rows]
+
     def list_completed(self, limit: int = 10, plan_id: Optional[int] = None) -> List[WorkoutSession]:
         conn = get_connection()
         if plan_id:

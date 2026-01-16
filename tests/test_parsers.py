@@ -6,6 +6,7 @@ from llm.parsers import (
     parse_workout_log,
     parse_plan_data,
     parse_example_workouts,
+    parse_workout_import,
 )
 from tests.fixtures.sample_llm_responses import (
     WORKOUT_GENERATION_RESPONSE,
@@ -19,6 +20,9 @@ from tests.fixtures.sample_llm_responses import (
     PLAN_EXTRACTION_NO_BLOCK,
     PLAN_EXTRACTION_MISSING_FIELDS,
     EXAMPLE_WORKOUTS_RESPONSE,
+    WORKOUT_IMPORT_SINGLE,
+    WORKOUT_IMPORT_MULTIPLE,
+    WORKOUT_IMPORT_MINIMAL,
 )
 
 
@@ -228,4 +232,51 @@ class TestParseExampleWorkouts:
 
         assert len(workouts) == 1
         assert workouts[0]["title"] == "Only Workout"
+        assert len(workouts[0]["exercises"]) == 1
+
+
+class TestParseWorkoutImport:
+    """Tests for workout import parsing."""
+
+    def test_parses_single_workout(self):
+        workouts = parse_workout_import(WORKOUT_IMPORT_SINGLE)
+
+        assert len(workouts) == 1
+        assert workouts[0]["date"] == "2025-01-15"
+        assert workouts[0]["title"] == "Strength Training"
+        assert workouts[0]["duration_minutes"] == 65
+        assert workouts[0]["duration_estimated"] is False
+        assert len(workouts[0]["exercises"]) == 8
+        assert "Deadlift" in workouts[0]["exercises"][0]
+
+    def test_parses_multiple_workouts(self):
+        workouts = parse_workout_import(WORKOUT_IMPORT_MULTIPLE)
+
+        assert len(workouts) == 2
+        assert workouts[0]["date"] == "2025-01-15"
+        assert workouts[0]["title"] == "Upper Body Push"
+        assert workouts[1]["date"] == "2025-01-13"
+        assert workouts[1]["title"] == "Lower Body"
+
+    def test_handles_estimated_duration(self):
+        workouts = parse_workout_import(WORKOUT_IMPORT_MULTIPLE)
+
+        assert workouts[0]["duration_estimated"] is True
+        assert workouts[1]["duration_estimated"] is False
+
+    def test_parses_notes(self):
+        workouts = parse_workout_import(WORKOUT_IMPORT_MULTIPLE)
+
+        assert workouts[0]["notes"] == "Felt strong today"
+        assert workouts[1]["notes"] == ""
+
+    def test_provides_defaults_for_missing_fields(self):
+        workouts = parse_workout_import(WORKOUT_IMPORT_MINIMAL)
+
+        assert len(workouts) == 1
+        assert workouts[0]["date"] == "2025-01-10"
+        assert workouts[0]["title"] == "Workout"  # Default
+        assert workouts[0]["duration_minutes"] is None  # Default
+        assert workouts[0]["duration_estimated"] is False  # Default
+        assert workouts[0]["notes"] == ""  # Default
         assert len(workouts[0]["exercises"]) == 1

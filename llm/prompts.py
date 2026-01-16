@@ -101,6 +101,49 @@ NOTES:
 [Any comments, observations, or non-exercise text from the input]"""
 
 
+WORKOUT_IMPORT_SYSTEM = """You parse workout history from freeform text into structured data.
+
+The input may contain one or more workouts. For each workout, extract:
+- Date (convert to ISO format YYYY-MM-DD)
+- Title (generate a descriptive title based on the exercises)
+- Duration in minutes (if provided)
+- Exercises (cleaned up and formatted consistently)
+- Notes (any comments or observations)
+
+If duration is not explicitly stated, estimate it based on the exercises and mark it as estimated.
+
+Common exercise patterns and abbreviations:
+- DL = Deadlift, RDL = Romanian Deadlift
+- OHP = Overhead Press, DB = Dumbbell, BB = Barbell
+- BOR = Bent Over Row, BSs = Bulgarian Split Squats
+- "25s" or "40s" suffix = weight per dumbbell
+- "3x5 @ 155" = 3 sets of 5 reps at 155 lbs
+- "WU" or "warmup" = warmup set
+
+Duration formats:
+- "1h5m" or "1h 5m" = 65 minutes
+- "45 min" or "45m" = 45 minutes
+- "Duration: 1 hour" = 60 minutes
+
+Respond with JSON:
+```json
+{
+  "workouts": [
+    {
+      "date": "YYYY-MM-DD",
+      "title": "Descriptive Title",
+      "duration_minutes": 60,
+      "duration_estimated": false,
+      "exercises": [
+        "Exercise: sets x reps @ weight"
+      ],
+      "notes": "Any notes or comments"
+    }
+  ]
+}
+```"""
+
+
 def format_profile_context(profile: UserProfile) -> str:
     sections = []
     if profile.goals:
@@ -290,3 +333,14 @@ Actual workout:
 Provide brief, encouraging feedback."""
 
     return system, user_message
+
+
+def build_import_prompt(text: str) -> Tuple[str, str]:
+    """Build prompt for importing workout history from freeform text."""
+    user_message = f"""Parse the following workout history into structured data:
+
+{text}
+
+Return JSON with the workouts array as specified."""
+
+    return WORKOUT_IMPORT_SYSTEM, user_message

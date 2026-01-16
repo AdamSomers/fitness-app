@@ -3,8 +3,8 @@ from typing import List, Optional, Tuple
 
 from database.repositories import SessionRepository, ExerciseRepository
 from llm.client import generate_completion
-from llm.prompts import build_parsing_prompt, build_feedback_prompt
-from llm.parsers import parse_workout_log
+from llm.prompts import build_parsing_prompt, build_feedback_prompt, build_import_prompt
+from llm.parsers import parse_workout_log, parse_workout_import
 from models.domain import WorkoutSession, ExerciseEntry, UserProfile
 from database.repositories import ProfileRepository
 
@@ -88,3 +88,18 @@ class WorkoutLogger:
         )
 
         return generate_completion(system, user_message, max_tokens=500)
+
+    def parse_import_text(self, text: str) -> List[dict]:
+        """Parse freeform workout history text into structured workout data.
+
+        Returns a list of workout dicts, each containing:
+        - date: str (ISO format)
+        - title: str
+        - duration_minutes: int or None
+        - duration_estimated: bool
+        - exercises: List[str]
+        - notes: str
+        """
+        system, user_message = build_import_prompt(text)
+        response = generate_completion(system, user_message)
+        return parse_workout_import(response)

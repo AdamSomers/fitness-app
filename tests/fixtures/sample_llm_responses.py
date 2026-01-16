@@ -78,3 +78,70 @@ EXAMPLE_WORKOUTS_RESPONSE = """### Day 1 - Upper Body
 - Squat: 3x5 @ 140 lbs
 - Bench Press: 3x5 @ 100 lbs
 - Pull-ups: 3 sets to failure"""
+
+# Workout import responses
+WORKOUT_IMPORT_SINGLE = '''```json
+{
+  "workouts": [
+    {
+      "date": "2025-01-15",
+      "title": "Strength Training",
+      "duration_minutes": 65,
+      "duration_estimated": false,
+      "exercises": [
+        "Deadlift: 3x5 @ 155 lbs (warmup @ 115 lbs)",
+        "Dumbbell Bench Press: 3x10 @ 40 lbs each",
+        "Barbell Row: 3x10 @ 95 lbs",
+        "Walking Lunges: 3x12 each side @ 20 lbs each",
+        "Lateral Raises: 3x15 @ 10 lbs each",
+        "Dead Bugs: 2x10 each side",
+        "Bird Dogs: 2x10 each side",
+        "Side Plank: 45 sec each side"
+      ],
+      "notes": ""
+    }
+  ]
+}
+```'''
+
+WORKOUT_IMPORT_MULTIPLE = '''```json
+{
+  "workouts": [
+    {
+      "date": "2025-01-15",
+      "title": "Upper Body Push",
+      "duration_minutes": 45,
+      "duration_estimated": true,
+      "exercises": [
+        "Bench Press: 3x5 @ 135 lbs",
+        "Overhead Press: 3x8 @ 65 lbs",
+        "Tricep Pushdowns: 3x12 @ 40 lbs"
+      ],
+      "notes": "Felt strong today"
+    },
+    {
+      "date": "2025-01-13",
+      "title": "Lower Body",
+      "duration_minutes": 60,
+      "duration_estimated": false,
+      "exercises": [
+        "Squat: 3x5 @ 155 lbs",
+        "Romanian Deadlift: 3x8 @ 115 lbs",
+        "Leg Press: 3x10 @ 200 lbs"
+      ],
+      "notes": ""
+    }
+  ]
+}
+```'''
+
+WORKOUT_IMPORT_MINIMAL = '''```json
+{
+  "workouts": [
+    {
+      "date": "2025-01-10",
+      "exercises": ["Squat: 3x5 @ 135 lbs"]
+    }
+  ]
+}
+```'''

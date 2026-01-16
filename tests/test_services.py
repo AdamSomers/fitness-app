@@ -9,6 +9,8 @@ from models.domain import UserProfile, Plan, WorkoutSession, ExerciseEntry
 from tests.fixtures.sample_llm_responses import (
     WORKOUT_GENERATION_RESPONSE,
     WORKOUT_LOG_RESPONSE,
+    WORKOUT_IMPORT_SINGLE,
+    WORKOUT_IMPORT_MULTIPLE,
 )
 
 
@@ -284,7 +286,7 @@ class TestHistoryService:
         ]
 
         mock_session_repo = Mock()
-        mock_session_repo.list_recent.return_value = mock_sessions
+        mock_session_repo.list_by_date_range.return_value = mock_sessions
         mock_session_repo_class.return_value = mock_session_repo
 
         mock_exercise_repo_class.return_value = Mock()
@@ -293,6 +295,13 @@ class TestHistoryService:
         sessions = service.get_sessions()
 
         assert len(sessions) == 2
+        mock_session_repo.list_by_date_range.assert_called_once_with(
+            start_date=None,
+            end_date=None,
+            status=None,
+            plan_id=None,
+            limit=50,
+        )
 
     @patch("services.history.SessionRepository")
     @patch("services.history.ExerciseRepository")
@@ -301,14 +310,13 @@ class TestHistoryService:
         mock_exercise_repo_class,
         mock_session_repo_class,
     ):
+        # The filtered result from the repository
         mock_sessions = [
-            WorkoutSession(id=1, date=date(2024, 1, 10), status="completed"),
             WorkoutSession(id=2, date=date(2024, 1, 15), status="completed"),
-            WorkoutSession(id=3, date=date(2024, 1, 20), status="completed"),
         ]
 
         mock_session_repo = Mock()
-        mock_session_repo.list_recent.return_value = mock_sessions
+        mock_session_repo.list_by_date_range.return_value = mock_sessions
         mock_session_repo_class.return_value = mock_session_repo
 
         mock_exercise_repo_class.return_value = Mock()
@@ -321,6 +329,13 @@ class TestHistoryService:
 
         assert len(sessions) == 1
         assert sessions[0].date == date(2024, 1, 15)
+        mock_session_repo.list_by_date_range.assert_called_once_with(
+            start_date=date(2024, 1, 12),
+            end_date=date(2024, 1, 18),
+            status=None,
+            plan_id=None,
+            limit=50,
+        )
 
     @patch("services.history.SessionRepository")
     @patch("services.history.ExerciseRepository")
@@ -329,14 +344,14 @@ class TestHistoryService:
         mock_exercise_repo_class,
         mock_session_repo_class,
     ):
+        # The filtered result from the repository
         mock_sessions = [
             WorkoutSession(id=1, date=date(2024, 1, 15), status="completed"),
-            WorkoutSession(id=2, date=date(2024, 1, 14), status="planned"),
             WorkoutSession(id=3, date=date(2024, 1, 13), status="completed"),
         ]
 
         mock_session_repo = Mock()
-        mock_session_repo.list_recent.return_value = mock_sessions
+        mock_session_repo.list_by_date_range.return_value = mock_sessions
         mock_session_repo_class.return_value = mock_session_repo
 
         mock_exercise_repo_class.return_value = Mock()
@@ -347,6 +362,13 @@ class TestHistoryService:
         assert len(sessions) == 2
         for session in sessions:
             assert session.status == "completed"
+        mock_session_repo.list_by_date_range.assert_called_once_with(
+            start_date=None,
+            end_date=None,
+            status="completed",
+            plan_id=None,
+            limit=50,
+        )
 
     @patch("services.history.SessionRepository")
     @patch("services.history.ExerciseRepository")
@@ -412,3 +434,79 @@ class TestHistoryService:
 
         assert result == "csv,data,here"
         mock_exercise_repo.export_all_csv.assert_called_once()
+
+
+class TestWorkoutLoggerImport:
+    """Tests for WorkoutLogger import functionality."""
+
+    @patch("services.workout_logger.generate_completion")
+    @patch("services.workout_logger.SessionRepository")
+    @patch("services.workout_logger.ExerciseRepository")
+    @patch("services.workout_logger.ProfileRepository")
+    def test_parse_import_text_returns_single_workout(
+        self,
+        mock_profile_repo_class,
+        mock_exercise_repo_class,
+        mock_session_repo_class,
+        mock_generate_completion,
+    ):
+        mock_session_repo_class.return_value = Mock()
+        mock_exercise_repo_class.return_value = Mock()
+        mock_profile_repo_class.return_value = Mock()
+
+        mock_generate_completion.return_value = WORKOUT_IMPORT_SINGLE
+
+        logger = WorkoutLogger()
+        workouts = logger.parse_import_text("Thursday Jan 15 2025\nDL 3x5 @ 155")
+
+        assert len(workouts) == 1
+        assert workouts[0]["date"] == "2025-01-15"
+        assert workouts[0]["title"] == "Strength Training"
+        assert len(workouts[0]["exercises"]) == 8
+
+    @patch("services.workout_logger.generate_completion")
+    @patch("services.workout_logger.SessionRepository")
+    @patch("services.workout_logger.ExerciseRepository")
+    @patch("services.workout_logger.ProfileRepository")
+    def test_parse_import_text_returns_multiple_workouts(
+        self,
+        mock_profile_repo_class,
+        mock_exercise_repo_class,
+        mock_session_repo_class,
+        mock_generate_completion,
+    ):
+        mock_session_repo_class.return_value = Mock()
+        mock_exercise_repo_class.return_value = Mock()
+        mock_profile_repo_class.return_value = Mock()
+
+        mock_generate_completion.return_value = WORKOUT_IMPORT_MULTIPLE
+
+        logger = WorkoutLogger()
+        workouts = logger.parse_import_text("Multiple workouts here...")
+
+        assert len(workouts) == 2
+        assert workouts[0]["date"] == "2025-01-15"
+        assert workouts[1]["date"] == "2025-01-13"
+
+    @patch("services.workout_logger.generate_completion")
+    @patch("services.workout_logger.SessionRepository")
+    @patch("services.workout_logger.ExerciseRepository")
+    @patch("services.workout_logger.ProfileRepository")
+    def test_parse_import_text_includes_estimated_flag(
+        self,
+        mock_profile_repo_class,
+        mock_exercise_repo_class,
+        mock_session_repo_class,
+        mock_generate_completion,
+    ):
+        mock_session_repo_class.return_value = Mock()
+        mock_exercise_repo_class.return_value = Mock()
+        mock_profile_repo_class.return_value = Mock()
+
+        mock_generate_completion.return_value = WORKOUT_IMPORT_MULTIPLE
+
+        logger = WorkoutLogger()
+        workouts = logger.parse_import_text("test")
+
+        assert workouts[0]["duration_estimated"] is True
+        assert workouts[1]["duration_estimated"] is False

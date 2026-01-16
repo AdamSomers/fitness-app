@@ -121,3 +121,31 @@ def parse_example_workouts(response: str) -> List[Dict[str, Any]]:
         workouts.append(current_workout)
 
     return workouts
+
+
+def parse_workout_import(response: str) -> List[Dict[str, Any]]:
+    """Parse workout import response. Returns list of workout dicts.
+
+    Each workout dict contains:
+    - date: str (ISO format)
+    - title: str
+    - duration_minutes: int or None
+    - duration_estimated: bool
+    - exercises: List[str]
+    - notes: str
+    """
+    data = extract_json_block(response)
+    workouts_data = data.get("workouts", [])
+
+    result = []
+    for workout in workouts_data:
+        result.append({
+            "date": workout.get("date", ""),
+            "title": workout.get("title", "Workout"),
+            "duration_minutes": workout.get("duration_minutes"),
+            "duration_estimated": workout.get("duration_estimated", False),
+            "exercises": workout.get("exercises", []),
+            "notes": workout.get("notes", ""),
+        })
+
+    return result

@@ -11,6 +11,7 @@ from llm.prompts import (
     build_plan_modification_prompt,
     build_example_workouts_prompt,
     build_plan_extraction_prompt,
+    build_import_prompt,
 )
 from models.domain import ExerciseEntry, Plan
 
@@ -299,3 +300,42 @@ class TestBuildPlanExtractionPrompt:
         assert "description" in system
         assert "User: I want a strength" in user_msg
         assert "Coach: Here's a 5x5" in user_msg
+
+
+class TestBuildImportPrompt:
+    """Tests for workout import prompt building."""
+
+    def test_builds_import_prompt(self):
+        text = "Thursday Jan 15 2025\nSquat 3x5 @ 155"
+        system, user_msg = build_import_prompt(text)
+
+        assert "JSON" in system
+        assert "Thursday Jan 15 2025" in user_msg
+        assert "Squat 3x5 @ 155" in user_msg
+
+    def test_system_contains_abbreviation_guide(self):
+        system, _ = build_import_prompt("DL 3x5")
+
+        assert "DL" in system
+        assert "Deadlift" in system
+
+    def test_system_requests_structured_output(self):
+        system, _ = build_import_prompt("test")
+
+        assert "workouts" in system  # JSON array key
+        assert "date" in system
+        assert "exercises" in system
+        assert "duration_estimated" in system
+
+    def test_handles_multiline_input(self):
+        text = """Monday Jan 13
+Bench 3x5 @ 135
+
+Wednesday Jan 15
+Squat 3x5 @ 155"""
+        system, user_msg = build_import_prompt(text)
+
+        assert "Monday Jan 13" in user_msg
+        assert "Wednesday Jan 15" in user_msg
+        assert "Bench" in user_msg
+        assert "Squat" in user_msg

@@ -126,6 +126,25 @@ class TestPlanRepository:
         assert updated.name == "Updated"
         assert updated.description == "New description"
 
+    def test_get_by_name_finds_plan(self, mock_get_connection):
+        repo = PlanRepository()
+        repo.create(Plan(name="Strength Training", description="5x5"))
+        repo.create(Plan(name="Cardio Plan", description="Running"))
+
+        result = repo.get_by_name("Strength Training")
+
+        assert result is not None
+        assert result.name == "Strength Training"
+        assert result.description == "5x5"
+
+    def test_get_by_name_returns_none_for_missing(self, mock_get_connection):
+        repo = PlanRepository()
+        repo.create(Plan(name="Existing Plan"))
+
+        result = repo.get_by_name("Nonexistent Plan")
+
+        assert result is None
+
 
 class TestSessionRepository:
     """Tests for SessionRepository."""
@@ -266,6 +285,38 @@ class TestSessionRepository:
         history = repo.get_history_for_llm()
 
         assert "No previous workouts" in history
+
+    def test_get_by_date_and_title_finds_session(self, mock_get_connection):
+        repo = SessionRepository()
+        repo.create(WorkoutSession(date=date(2024, 1, 15), title="Upper Body"))
+        repo.create(WorkoutSession(date=date(2024, 1, 15), title="Lower Body"))
+        repo.create(WorkoutSession(date=date(2024, 1, 16), title="Upper Body"))
+
+        result = repo.get_by_date_and_title(date(2024, 1, 15), "Lower Body")
+
+        assert result is not None
+        assert result.title == "Lower Body"
+        assert result.date == date(2024, 1, 15)
+
+    def test_get_by_date_and_title_returns_none_for_missing(self, mock_get_connection):
+        repo = SessionRepository()
+        repo.create(WorkoutSession(date=date(2024, 1, 15), title="Upper Body"))
+
+        result = repo.get_by_date_and_title(date(2024, 1, 15), "Nonexistent")
+
+        assert result is None
+
+    def test_delete_removes_session_and_exercises(self, mock_get_connection):
+        session_repo = SessionRepository()
+        exercise_repo = ExerciseRepository()
+
+        session_id = session_repo.create(WorkoutSession(date=date(2024, 1, 15), title="Test"))
+        exercise_repo.bulk_create(session_id, [ExerciseEntry(text="Squat")], "actual")
+
+        session_repo.delete(session_id)
+
+        assert session_repo.get_by_id(session_id) is None
+        assert len(exercise_repo.get_by_session(session_id)) == 0
 
 
 class TestExerciseRepository:

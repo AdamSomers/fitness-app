@@ -416,25 +416,6 @@ class TestHistoryService:
 
         assert result is None
 
-    @patch("services.history.SessionRepository")
-    @patch("services.history.ExerciseRepository")
-    def test_export_csv_delegates_to_repository(
-        self,
-        mock_exercise_repo_class,
-        mock_session_repo_class,
-    ):
-        mock_session_repo_class.return_value = Mock()
-
-        mock_exercise_repo = Mock()
-        mock_exercise_repo.export_all_csv.return_value = "csv,data,here"
-        mock_exercise_repo_class.return_value = mock_exercise_repo
-
-        service = HistoryService()
-        result = service.export_csv()
-
-        assert result == "csv,data,here"
-        mock_exercise_repo.export_all_csv.assert_called_once()
-
 
 class TestWorkoutLoggerImport:
     """Tests for WorkoutLogger import functionality."""

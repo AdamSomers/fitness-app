@@ -37,6 +37,3 @@ class HistoryService:
                 session_id, entry_type="actual"
             )
         return session
-
-    def export_csv(self) -> str:
-        return self.exercise_repo.export_all_csv()

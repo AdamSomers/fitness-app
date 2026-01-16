@@ -99,19 +99,6 @@ else:
                 with st.expander("Trainer's reasoning"):
                     st.write(session.llm_reasoning)
 
-st.divider()
-st.subheader("Export Data")
-st.markdown("Download all your workout data as CSV for analysis or backup.")
-
-csv_data = history_service.export_csv()
-st.download_button(
-    "Download CSV",
-    csv_data,
-    "workout_history.csv",
-    "text/csv",
-    type="primary",
-)
-
 # Import section
 st.divider()
 st.subheader("Add Workout History")

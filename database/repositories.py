@@ -93,6 +93,17 @@ class PlanRepository:
         conn.commit()
         conn.close()
 
+    def get_by_name(self, name: str) -> Optional[Plan]:
+        """Find a plan by exact name match."""
+        conn = get_connection()
+        row = conn.execute(
+            "SELECT * FROM plans WHERE name = ?", (name,)
+        ).fetchone()
+        conn.close()
+        if row is None:
+            return None
+        return self._row_to_plan(row)
+
     def queue_workout(self, plan_id: int, session_id: int) -> None:
         """Set the queued workout for a plan. Deletes any existing queued workout."""
         conn = get_connection()
@@ -392,6 +403,33 @@ class SessionRepository:
                 session.id,
             ),
         )
+        conn.commit()
+        conn.close()
+
+    def get_by_date_and_title(
+        self, target_date: date, title: str
+    ) -> Optional[WorkoutSession]:
+        """Find a session by date and title for conflict detection."""
+        conn = get_connection()
+        row = conn.execute(
+            """
+            SELECT ws.*, p.name as plan_name
+            FROM workout_sessions ws
+            LEFT JOIN plans p ON ws.plan_id = p.id
+            WHERE ws.date = ? AND ws.title = ?
+            LIMIT 1
+            """,
+            (target_date.isoformat(), title),
+        ).fetchone()
+        conn.close()
+        if row is None:
+            return None
+        return self._row_to_session(row)
+
+    def delete(self, session_id: int) -> None:
+        """Delete a session (exercises cascade automatically)."""
+        conn = get_connection()
+        conn.execute("DELETE FROM workout_sessions WHERE id = ?", (session_id,))
         conn.commit()
         conn.close()
 

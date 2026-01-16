@@ -23,14 +23,104 @@ if "import_drafts" not in st.session_state:
 if "import_text" not in st.session_state:
     st.session_state.import_text = ""
 
+# Filters
+col1, col2 = st.columns(2)
+with col1:
+    start_date = st.date_input(
+        "From",
+        value=date.today() - timedelta(days=30),
+    )
+with col2:
+    end_date = st.date_input(
+        "To",
+        value=date.today(),
+    )
+
+col3, col4 = st.columns(2)
+with col3:
+    status_filter = st.selectbox(
+        "Status",
+        ["All", "completed", "planned", "skipped"],
+    )
+with col4:
+    # Plan filter
+    plans = plan_repo.list_all()
+    plan_options = {"All plans": None}
+    plan_options.update({p.name: p.id for p in plans})
+    selected_plan = st.selectbox(
+        "Plan",
+        options=list(plan_options.keys()),
+    )
+    selected_plan_id = plan_options[selected_plan]
+
+sessions = history_service.get_sessions(
+    start_date=start_date,
+    end_date=end_date,
+    status=status_filter if status_filter != "All" else None,
+    plan_id=selected_plan_id,
+)
+
+if not sessions:
+    st.info("No workouts found for this period.")
+else:
+    st.write(f"**{len(sessions)} workouts found**")
+
+    for session in sessions:
+        status_emoji = {"completed": "✅", "planned": "📋", "skipped": "⏭️"}.get(
+            session.status, "❓"
+        )
+
+        title_display = session.title or "Workout"
+        plan_display = f" - {session.plan_name}" if session.plan_name else ""
+
+        with st.expander(
+            f"{status_emoji} {session.date} - {title_display}{plan_display} ({session.status})"
+        ):
+            if session.duration_minutes:
+                st.write(f"**Duration:** {session.duration_minutes} minutes")
+            if session.notes:
+                st.write(f"**Notes:** {session.notes}")
+            if session.user_context:
+                st.write(f"**Context:** {session.user_context}")
+
+            actual = exercise_repo.get_by_session(session.id, entry_type="actual")
+            planned = exercise_repo.get_by_session(session.id, entry_type="planned")
+
+            if actual:
+                st.markdown("**Actual Exercises:**")
+                for ex in actual:
+                    st.write(f"- {ex.text}")
+            elif planned:
+                st.markdown("**Planned Exercises:**")
+                for ex in planned:
+                    st.write(f"- {ex.text}")
+
+            if session.llm_reasoning:
+                with st.expander("Trainer's reasoning"):
+                    st.write(session.llm_reasoning)
+
+st.divider()
+st.subheader("Export Data")
+st.markdown("Download all your workout data as CSV for analysis or backup.")
+
+csv_data = history_service.export_csv()
+st.download_button(
+    "Download CSV",
+    csv_data,
+    "workout_history.csv",
+    "text/csv",
+    type="primary",
+)
+
 # Import section
-if st.button("Add Workout History", type="secondary"):
+st.divider()
+st.subheader("Add Workout History")
+
+if st.button("Import Workouts", type="secondary"):
     st.session_state.import_mode = True
     st.session_state.import_drafts = []
 
 if st.session_state.import_mode:
-    st.subheader("Import Workouts")
-
     if not st.session_state.import_drafts:
         # Show input form
         placeholder_text = """Thursday Jan 15 2025
@@ -76,15 +166,15 @@ Side plank 45s/side"""
         st.info(f"Found {len(st.session_state.import_drafts)} workout(s). Review and edit before importing.")
 
         # Plan selection for all imports
-        plans = plan_repo.list_all()
-        plan_options = {"No plan": None}
-        plan_options.update({p.name: p.id for p in plans})
+        import_plans = plan_repo.list_all()
+        import_plan_options = {"No plan": None}
+        import_plan_options.update({p.name: p.id for p in import_plans})
         selected_import_plan = st.selectbox(
             "Assign to plan (optional)",
-            options=list(plan_options.keys()),
+            options=list(import_plan_options.keys()),
             key="import_plan_select",
         )
-        import_plan_id = plan_options[selected_import_plan]
+        import_plan_id = import_plan_options[selected_import_plan]
 
         drafts_to_remove = []
 
@@ -191,94 +281,3 @@ Side plank 45s/side"""
                 st.session_state.import_drafts = []
                 st.session_state.import_text = ""
                 st.rerun()
-
-    st.divider()
-
-# Filters
-col1, col2 = st.columns(2)
-with col1:
-    start_date = st.date_input(
-        "From",
-        value=date.today() - timedelta(days=30),
-    )
-with col2:
-    end_date = st.date_input(
-        "To",
-        value=date.today(),
-    )
-
-col3, col4 = st.columns(2)
-with col3:
-    status_filter = st.selectbox(
-        "Status",
-        ["All", "completed", "planned", "skipped"],
-    )
-with col4:
-    # Plan filter
-    plans = plan_repo.list_all()
-    plan_options = {"All plans": None}
-    plan_options.update({p.name: p.id for p in plans})
-    selected_plan = st.selectbox(
-        "Plan",
-        options=list(plan_options.keys()),
-    )
-    selected_plan_id = plan_options[selected_plan]
-
-sessions = history_service.get_sessions(
-    start_date=start_date,
-    end_date=end_date,
-    status=status_filter if status_filter != "All" else None,
-    plan_id=selected_plan_id,
-)
-
-if not sessions:
-    st.info("No workouts found for this period.")
-else:
-    st.write(f"**{len(sessions)} workouts found**")
-
-    for session in sessions:
-        status_emoji = {"completed": "✅", "planned": "📋", "skipped": "⏭️"}.get(
-            session.status, "❓"
-        )
-
-        title_display = session.title or "Workout"
-        plan_display = f" - {session.plan_name}" if session.plan_name else ""
-
-        with st.expander(
-            f"{status_emoji} {session.date} - {title_display}{plan_display} ({session.status})"
-        ):
-            if session.duration_minutes:
-                st.write(f"**Duration:** {session.duration_minutes} minutes")
-            if session.notes:
-                st.write(f"**Notes:** {session.notes}")
-            if session.user_context:
-                st.write(f"**Context:** {session.user_context}")
-
-            actual = exercise_repo.get_by_session(session.id, entry_type="actual")
-            planned = exercise_repo.get_by_session(session.id, entry_type="planned")
-
-            if actual:
-                st.markdown("**Actual Exercises:**")
-                for ex in actual:
-                    st.write(f"- {ex.text}")
-            elif planned:
-                st.markdown("**Planned Exercises:**")
-                for ex in planned:
-                    st.write(f"- {ex.text}")
-
-            if session.llm_reasoning:
-                with st.expander("Trainer's reasoning"):
-                    st.write(session.llm_reasoning)
-
-st.divider()
-st.subheader("Export Data")
-st.markdown("Download all your workout data as CSV for analysis or backup.")
-
-csv_data = history_service.export_csv()
-st.download_button(
-    "Download CSV",
-    csv_data,
-    "workout_history.csv",
-    "text/csv",
-    type="primary",
-)

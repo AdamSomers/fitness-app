@@ -4,12 +4,19 @@ A Streamlit-based fitness training app that uses Claude API for personalized wor
 
 ## Setup
 
-1. Install dependencies:
+1. Create and activate a virtual environment:
+   ```bash
+   uv venv
+   source .venv/bin/activate  # On macOS/Linux
+   # or: .venv\Scripts\activate  # On Windows
+   ```
+
+2. Install dependencies:
    ```bash
    uv pip install -r requirements.txt
    ```
 
-2. Create a `.env` file with your Anthropic API key:
+3. Create a `.env` file with your Anthropic API key:
    ```
    ANTHROPIC_API_KEY=your_key_here
    ```

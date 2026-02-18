@@ -1,5 +1,5 @@
-app = "fitness-ai"
-primary_region = "ord"
+app = "fitness-ai-adam"
+primary_region = "lax"
 
 [build]
   dockerfile = "Dockerfile"

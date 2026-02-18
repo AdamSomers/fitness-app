@@ -25,6 +25,7 @@ from api.schemas import (
     SimulateWorkout,
 )
 from api.auth import get_current_user_id
+from api.rate_limit import check_rate_limit
 
 router = APIRouter(prefix="/dev", tags=["dev"])
 
@@ -91,6 +92,7 @@ def import_data(req: ImportRequest, user_id: int = Depends(get_current_user_id))
 
 @router.post("/simulate", response_model=SimulateResponse)
 def simulate_rollout(req: SimulateRequest, user_id: int = Depends(get_current_user_id)):
+    check_rate_limit(user_id, "dev/simulate")
     profile_repo = ProfileRepository(user_id=user_id)
     plan_repo = PlanRepository(user_id=user_id)
     session_repo = SessionRepository(user_id=user_id)

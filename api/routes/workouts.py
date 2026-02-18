@@ -29,6 +29,7 @@ from api.schemas import (
     ImportWorkoutsRequest,
 )
 from api.auth import get_current_user_id
+from api.rate_limit import check_rate_limit
 
 router = APIRouter(tags=["workouts"])
 
@@ -68,6 +69,7 @@ def _session_to_response(
 
 @router.post("/workouts/generate", response_model=GenerateResponse)
 def generate_workout(req: GenerateRequest, user_id: int = Depends(get_current_user_id)):
+    check_rate_limit(user_id, "workouts/generate")
     generator = WorkoutGenerator(user_id=user_id)
     session = generator.generate(plan_id=req.plan_id, user_context=req.user_context)
     return GenerateResponse(
@@ -142,6 +144,7 @@ def get_queued_workout(plan_id: int, user_id: int = Depends(get_current_user_id)
 
 @router.post("/workouts/parse", response_model=ParseLogResponse)
 def parse_workout_log(req: ParseLogRequest, user_id: int = Depends(get_current_user_id)):
+    check_rate_limit(user_id, "workouts/parse")
     logger = WorkoutLogger(user_id=user_id)
     planned = [
         ExerciseEntry(text=text, entry_type="planned")

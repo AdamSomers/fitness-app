@@ -1,6 +1,6 @@
 # Fitness AI
 
-A personalized AI fitness trainer that generates workouts tailored to your goals, equipment, and training history. Built with Streamlit and powered by Claude.
+A personalized AI fitness trainer that generates workouts tailored to your goals, equipment, and training history. Built with React + FastAPI and powered by Claude.
 
 ## Why This App?
 
@@ -48,6 +48,7 @@ The **History** page shows all past workouts with filtering by date, status, and
 ### Prerequisites
 
 - Python 3.9+
+- Node.js 18+
 - [uv](https://github.com/astral-sh/uv) package manager
 - Anthropic API key
 
@@ -62,26 +63,42 @@ The **History** page shows all past workouts with filtering by date, status, and
 2. Create and activate a virtual environment:
    ```bash
    uv venv
-   source .venv/bin/activate  # On macOS/Linux
-   # or: .venv\Scripts\activate  # On Windows
+   source .venv/bin/activate
    ```
 
-3. Install dependencies:
+3. Install Python dependencies:
    ```bash
    uv pip install -r requirements.txt
    ```
 
-4. Create a `.env` file with your Anthropic API key:
+4. Install frontend dependencies:
+   ```bash
+   cd frontend && npm install && cd ..
+   ```
+
+5. Create a `.env` file with your Anthropic API key:
    ```
    ANTHROPIC_API_KEY=your_key_here
    ```
 
-5. Start the app:
+6. Start the backend:
    ```bash
-   uv run streamlit run app.py
+   uv run uvicorn api.main:app --reload --port 8000
    ```
 
-The app will be available at http://localhost:8501
+7. Start the frontend (in another terminal):
+   ```bash
+   cd frontend && npm run dev
+   ```
+
+The app will be available at http://localhost:5173
+
+### Docker Compose
+
+Alternatively, run everything with Docker:
+```bash
+docker compose up
+```
 
 ### First Run
 
@@ -97,6 +114,13 @@ uv run python seed.py          # Add sample data
 uv run python seed.py --reset  # Clear DB and reseed
 ```
 
+### Legacy Streamlit UI
+
+The original Streamlit app is still available:
+```bash
+uv run streamlit run app.py
+```
+
 ---
 
 ## Developer Features
@@ -109,17 +133,9 @@ The **Dev Tools** page provides utilities for development and data management:
 
 Export all app data (profile, plans, workouts) as JSON for backup or migration to another instance. Import restores data with conflict detection - if importing data that already exists, you can choose to overwrite or skip each conflicting item.
 
-This is useful for:
-- Backing up your training data
-- Migrating to a new machine
-- Sharing training history
-
 #### Plan Rollout Simulation
 
-Preview how a training plan evolves over time by generating a sequence of workouts. Each workout is generated with the context of previous workouts as if they were completed. This helps you:
-- Validate that your plan description produces good workout variety
-- See how the AI progresses exercises over time
-- Test changes to your plan before committing
+Preview how a training plan evolves over time by generating a sequence of workouts. Each workout is generated with the context of previous workouts as if they were completed.
 
 ### Running Tests
 
@@ -133,17 +149,36 @@ uv run pytest tests/test_parsers.py  # Run specific file
 
 ```
 fitness-app/
-├── app.py                 # Main Streamlit entry point
-├── pages/                 # Streamlit pages
-│   ├── 1_Generate_Workout.py
-│   ├── 2_Log_Workout.py
-│   ├── 3_History.py
-│   ├── 4_Profile.py
-│   ├── 5_Plans.py
-│   └── 6_Dev_Tools.py
+├── api/                   # FastAPI backend
+│   ├── main.py            # App entry point, CORS, router setup
+│   ├── schemas.py         # Pydantic request/response models
+│   └── routes/            # REST endpoint modules
+│       ├── profile.py     # GET/PUT /api/profile
+│       ├── plans.py       # Plans CRUD + chat + extraction
+│       ├── workouts.py    # Generate, queue, parse, log workouts
+│       ├── history.py     # Filtered workout history
+│       └── dev.py         # Export/import, simulation
+├── frontend/              # React + Vite + Tailwind CSS
+│   ├── src/
+│   │   ├── App.jsx        # Router + sidebar layout
+│   │   ├── api.js         # API client functions
+│   │   └── pages/         # Page components
+│   │       ├── Home.jsx
+│   │       ├── GenerateWorkout.jsx
+│   │       ├── LogWorkout.jsx
+│   │       ├── History.jsx
+│   │       ├── Profile.jsx
+│   │       ├── Plans.jsx
+│   │       └── DevTools.jsx
+│   └── vite.config.js     # Vite config with API proxy
 ├── services/              # Business logic
 ├── database/              # SQLite repositories
 ├── llm/                   # Claude API integration
 ├── models/                # Domain models
-└── tests/                 # Test suite
+├── tests/                 # Test suite (126 tests)
+├── app.py                 # Legacy Streamlit entry point
+├── pages/                 # Legacy Streamlit pages
+├── docker-compose.yml     # Docker Compose config
+├── Dockerfile.backend     # Backend Docker image
+└── seed.py                # Test data seeder
 ```

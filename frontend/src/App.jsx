@@ -1,5 +1,7 @@
-import { BrowserRouter, Routes, Route, NavLink, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, NavLink, Navigate, useLocation } from 'react-router-dom';
 import { useState } from 'react';
+import { AuthProvider, useAuth } from './AuthContext';
+import Login from './pages/Login';
 import Home from './pages/Home';
 import GenerateWorkout from './pages/GenerateWorkout';
 import LogWorkout from './pages/LogWorkout';
@@ -27,9 +29,10 @@ function NavIcon({ d }) {
 }
 
 function Sidebar({ open, setOpen }) {
+  const { user, logout } = useAuth();
+
   return (
     <>
-      {/* Mobile overlay */}
       {open && (
         <div className="fixed inset-0 bg-black/50 z-20 lg:hidden" onClick={() => setOpen(false)} />
       )}
@@ -58,44 +61,86 @@ function Sidebar({ open, setOpen }) {
             </NavLink>
           ))}
         </nav>
+        {user && (
+          <div className="p-3 border-t border-gray-700">
+            <div className="text-xs text-gray-400 truncate mb-2">{user.email}</div>
+            <button
+              onClick={logout}
+              className="flex items-center gap-2 w-full px-3 py-2 text-sm text-gray-300 hover:bg-gray-800 hover:text-white rounded-lg transition-colors"
+            >
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15m3 0l3-3m0 0l-3-3m3 3H9" />
+              </svg>
+              Sign Out
+            </button>
+          </div>
+        )}
       </aside>
     </>
   );
 }
 
-export default function App() {
+function RequireAuth({ children }) {
+  const { user } = useAuth();
+  const location = useLocation();
+
+  if (!user) {
+    return <Navigate to="/login" state={{ from: location }} replace />;
+  }
+  return children;
+}
+
+function AppRoutes() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const { user } = useAuth();
+  const location = useLocation();
+
+  // Show login page without sidebar
+  if (location.pathname === '/login') {
+    return (
+      <Routes>
+        <Route path="/login" element={user ? <Navigate to="/" replace /> : <Login />} />
+      </Routes>
+    );
+  }
 
   return (
-    <BrowserRouter>
-      <div className="flex h-screen bg-gray-50">
-        <Sidebar open={sidebarOpen} setOpen={setSidebarOpen} />
-        <div className="flex-1 flex flex-col overflow-hidden">
-          {/* Mobile header */}
-          <header className="lg:hidden bg-white border-b border-gray-200 px-4 py-3 flex items-center gap-3">
-            <button onClick={() => setSidebarOpen(true)} className="text-gray-600">
-              <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
-              </svg>
-            </button>
-            <h1 className="text-lg font-bold text-gray-900">Fitness AI</h1>
-          </header>
-          <main className="flex-1 overflow-y-auto p-4 md:p-6 lg:p-8">
-            <div className="max-w-5xl mx-auto">
-              <Routes>
-                <Route path="/" element={<Home />} />
-                <Route path="/generate" element={<GenerateWorkout />} />
-                <Route path="/log" element={<LogWorkout />} />
-                <Route path="/history" element={<History />} />
-                <Route path="/profile" element={<Profile />} />
-                <Route path="/plans" element={<Plans />} />
-                <Route path="/dev" element={<DevTools />} />
-                <Route path="*" element={<Navigate to="/" replace />} />
-              </Routes>
-            </div>
-          </main>
-        </div>
+    <div className="flex h-screen bg-gray-50">
+      <Sidebar open={sidebarOpen} setOpen={setSidebarOpen} />
+      <div className="flex-1 flex flex-col overflow-hidden">
+        <header className="lg:hidden bg-white border-b border-gray-200 px-4 py-3 flex items-center gap-3">
+          <button onClick={() => setSidebarOpen(true)} className="text-gray-600">
+            <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+          </button>
+          <h1 className="text-lg font-bold text-gray-900">Fitness AI</h1>
+        </header>
+        <main className="flex-1 overflow-y-auto p-4 md:p-6 lg:p-8">
+          <div className="max-w-5xl mx-auto">
+            <Routes>
+              <Route path="/" element={<RequireAuth><Home /></RequireAuth>} />
+              <Route path="/generate" element={<RequireAuth><GenerateWorkout /></RequireAuth>} />
+              <Route path="/log" element={<RequireAuth><LogWorkout /></RequireAuth>} />
+              <Route path="/history" element={<RequireAuth><History /></RequireAuth>} />
+              <Route path="/profile" element={<RequireAuth><Profile /></RequireAuth>} />
+              <Route path="/plans" element={<RequireAuth><Plans /></RequireAuth>} />
+              <Route path="/dev" element={<RequireAuth><DevTools /></RequireAuth>} />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </div>
+        </main>
       </div>
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <AuthProvider>
+        <AppRoutes />
+      </AuthProvider>
     </BrowserRouter>
   );
 }

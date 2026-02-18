@@ -1,10 +1,47 @@
+import { getAccessToken, refreshAccessToken, clearTokens } from './auth';
+
 const BASE = '/api';
 
+let isRefreshing = false;
+let refreshPromise = null;
+
 async function request(path, options = {}) {
-  const res = await fetch(`${BASE}${path}`, {
-    headers: { 'Content-Type': 'application/json', ...options.headers },
-    ...options,
-  });
+  const token = getAccessToken();
+  const headers = {
+    'Content-Type': 'application/json',
+    ...options.headers,
+  };
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+
+  let res = await fetch(`${BASE}${path}`, { ...options, headers });
+
+  // If 401, try refreshing the token once
+  if (res.status === 401 && token) {
+    try {
+      // Deduplicate concurrent refresh attempts
+      if (!isRefreshing) {
+        isRefreshing = true;
+        refreshPromise = refreshAccessToken();
+      }
+      await refreshPromise;
+      isRefreshing = false;
+      refreshPromise = null;
+
+      // Retry with new token
+      const newToken = getAccessToken();
+      headers['Authorization'] = `Bearer ${newToken}`;
+      res = await fetch(`${BASE}${path}`, { ...options, headers });
+    } catch {
+      isRefreshing = false;
+      refreshPromise = null;
+      clearTokens();
+      window.location.href = '/login';
+      throw new Error('Session expired. Please log in again.');
+    }
+  }
+
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }));
     throw new Error(err.detail || `Request failed: ${res.status}`);

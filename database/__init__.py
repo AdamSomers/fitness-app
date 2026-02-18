@@ -1,11 +1,20 @@
-from .connection import get_connection, init_db
-from .repositories import ProfileRepository, SessionRepository, ExerciseRepository, PlanRepository
+from .connection import get_db, init_db
+from .repositories import (
+    ProfileRepository,
+    SessionRepository,
+    ExerciseRepository,
+    PlanRepository,
+    UserRepository,
+    RateLimitRepository,
+)
 
 __all__ = [
-    "get_connection",
+    "get_db",
     "init_db",
     "ProfileRepository",
     "SessionRepository",
     "ExerciseRepository",
     "PlanRepository",
+    "UserRepository",
+    "RateLimitRepository",
 ]

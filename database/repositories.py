@@ -1,295 +1,351 @@
+"""Repository classes using SQLAlchemy ORM."""
 from datetime import date, datetime
 from typing import Optional, List
-import sqlite3
 
-from .connection import get_connection, init_db
+from sqlalchemy import desc, func
+from sqlalchemy.orm import Session
+
+from .connection import get_db
+from .models import (
+    User, UserProfileModel, PlanModel, WorkoutSessionModel,
+    ExerciseEntryModel, RateLimitEntry,
+)
 from models.domain import UserProfile, WorkoutSession, ExerciseEntry, Plan
 
-# Ensure database exists on first import
-init_db()
+
+# === Converters (SQLAlchemy model -> domain dataclass) ===
+
+def _profile_to_domain(row: UserProfileModel) -> UserProfile:
+    return UserProfile(
+        goals=row.goals or "",
+        equipment=row.equipment or "",
+        injuries=row.injuries or "",
+        preferences=row.preferences or "",
+    )
+
+
+def _plan_to_domain(row: PlanModel) -> Plan:
+    return Plan(
+        id=row.id,
+        name=row.name,
+        description=row.description or "",
+        is_active=bool(row.is_active),
+        queued_session_id=row.queued_session_id,
+        created_at=row.created_at,
+    )
+
+
+def _session_to_domain(row: WorkoutSessionModel, plan_name: Optional[str] = None) -> WorkoutSession:
+    return WorkoutSession(
+        id=row.id,
+        plan_id=row.plan_id,
+        title=row.title,
+        date=row.date if isinstance(row.date, date) else date.fromisoformat(str(row.date)),
+        status=row.status,
+        notes=row.notes,
+        duration_minutes=row.duration_minutes,
+        user_context=row.user_context,
+        llm_reasoning=row.llm_reasoning,
+        created_at=row.created_at,
+        completed_at=row.completed_at,
+        plan_name=plan_name,
+    )
+
+
+def _entry_to_domain(row: ExerciseEntryModel) -> ExerciseEntry:
+    return ExerciseEntry(
+        id=row.id,
+        text=row.text,
+        order_index=row.order_index or 0,
+        entry_type=row.entry_type or "actual",
+    )
 
 
 class ProfileRepository:
+    def __init__(self, user_id: int = 1):
+        self.user_id = user_id
+
     def get(self) -> Optional[UserProfile]:
-        conn = get_connection()
-        row = conn.execute("SELECT * FROM user_profile WHERE id = 1").fetchone()
-        conn.close()
-        if row is None:
-            return None
-        return UserProfile(
-            goals=row["goals"] or "",
-            equipment=row["equipment"] or "",
-            injuries=row["injuries"] or "",
-            preferences=row["preferences"] or "",
-        )
+        db = get_db()
+        try:
+            row = db.query(UserProfileModel).filter(
+                UserProfileModel.user_id == self.user_id
+            ).first()
+            if row is None:
+                return None
+            return _profile_to_domain(row)
+        finally:
+            db.close()
 
     def upsert(self, profile: UserProfile) -> None:
-        conn = get_connection()
-        conn.execute(
-            """
-            INSERT INTO user_profile (id, goals, equipment, injuries, preferences, updated_at)
-            VALUES (1, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-            ON CONFLICT(id) DO UPDATE SET
-                goals = excluded.goals,
-                equipment = excluded.equipment,
-                injuries = excluded.injuries,
-                preferences = excluded.preferences,
-                updated_at = CURRENT_TIMESTAMP
-            """,
-            (profile.goals, profile.equipment, profile.injuries, profile.preferences),
-        )
-        conn.commit()
-        conn.close()
+        db = get_db()
+        try:
+            row = db.query(UserProfileModel).filter(
+                UserProfileModel.user_id == self.user_id
+            ).first()
+            if row is None:
+                row = UserProfileModel(
+                    user_id=self.user_id,
+                    goals=profile.goals,
+                    equipment=profile.equipment,
+                    injuries=profile.injuries,
+                    preferences=profile.preferences,
+                )
+                db.add(row)
+            else:
+                row.goals = profile.goals
+                row.equipment = profile.equipment
+                row.injuries = profile.injuries
+                row.preferences = profile.preferences
+                row.updated_at = datetime.utcnow()
+            db.commit()
+        finally:
+            db.close()
 
 
 class PlanRepository:
+    def __init__(self, user_id: int = 1):
+        self.user_id = user_id
+
     def create(self, plan: Plan) -> int:
-        conn = get_connection()
-        cursor = conn.execute(
-            "INSERT INTO plans (name, description, is_active) VALUES (?, ?, ?)",
-            (plan.name, plan.description, plan.is_active),
-        )
-        plan_id = cursor.lastrowid
-        conn.commit()
-        conn.close()
-        return plan_id
+        db = get_db()
+        try:
+            row = PlanModel(
+                user_id=self.user_id,
+                name=plan.name,
+                description=plan.description,
+                is_active=plan.is_active,
+            )
+            db.add(row)
+            db.commit()
+            return row.id
+        finally:
+            db.close()
 
     def get_by_id(self, plan_id: int) -> Optional[Plan]:
-        conn = get_connection()
-        row = conn.execute("SELECT * FROM plans WHERE id = ?", (plan_id,)).fetchone()
-        conn.close()
-        if row is None:
-            return None
-        return self._row_to_plan(row)
+        db = get_db()
+        try:
+            row = db.query(PlanModel).filter(
+                PlanModel.id == plan_id,
+                PlanModel.user_id == self.user_id,
+            ).first()
+            if row is None:
+                return None
+            return _plan_to_domain(row)
+        finally:
+            db.close()
 
     def list_active(self) -> List[Plan]:
-        conn = get_connection()
-        rows = conn.execute(
-            "SELECT * FROM plans WHERE is_active = 1 ORDER BY created_at DESC"
-        ).fetchall()
-        conn.close()
-        return [self._row_to_plan(row) for row in rows]
+        db = get_db()
+        try:
+            rows = db.query(PlanModel).filter(
+                PlanModel.user_id == self.user_id,
+                PlanModel.is_active == True,
+            ).order_by(desc(PlanModel.created_at)).all()
+            return [_plan_to_domain(r) for r in rows]
+        finally:
+            db.close()
 
     def list_all(self) -> List[Plan]:
-        conn = get_connection()
-        rows = conn.execute(
-            "SELECT * FROM plans ORDER BY is_active DESC, created_at DESC"
-        ).fetchall()
-        conn.close()
-        return [self._row_to_plan(row) for row in rows]
+        db = get_db()
+        try:
+            rows = db.query(PlanModel).filter(
+                PlanModel.user_id == self.user_id,
+            ).order_by(desc(PlanModel.is_active), desc(PlanModel.created_at)).all()
+            return [_plan_to_domain(r) for r in rows]
+        finally:
+            db.close()
 
     def update(self, plan: Plan) -> None:
-        conn = get_connection()
-        conn.execute(
-            "UPDATE plans SET name = ?, description = ?, is_active = ? WHERE id = ?",
-            (plan.name, plan.description, plan.is_active, plan.id),
-        )
-        conn.commit()
-        conn.close()
+        db = get_db()
+        try:
+            row = db.query(PlanModel).filter(
+                PlanModel.id == plan.id,
+                PlanModel.user_id == self.user_id,
+            ).first()
+            if row:
+                row.name = plan.name
+                row.description = plan.description
+                row.is_active = plan.is_active
+                db.commit()
+        finally:
+            db.close()
 
     def archive(self, plan_id: int) -> None:
-        conn = get_connection()
-        conn.execute("UPDATE plans SET is_active = 0 WHERE id = ?", (plan_id,))
-        conn.commit()
-        conn.close()
+        db = get_db()
+        try:
+            row = db.query(PlanModel).filter(
+                PlanModel.id == plan_id,
+                PlanModel.user_id == self.user_id,
+            ).first()
+            if row:
+                row.is_active = False
+                db.commit()
+        finally:
+            db.close()
 
     def get_by_name(self, name: str) -> Optional[Plan]:
-        """Find a plan by exact name match."""
-        conn = get_connection()
-        row = conn.execute(
-            "SELECT * FROM plans WHERE name = ?", (name,)
-        ).fetchone()
-        conn.close()
-        if row is None:
-            return None
-        return self._row_to_plan(row)
+        db = get_db()
+        try:
+            row = db.query(PlanModel).filter(
+                PlanModel.user_id == self.user_id,
+                PlanModel.name == name,
+            ).first()
+            if row is None:
+                return None
+            return _plan_to_domain(row)
+        finally:
+            db.close()
 
     def queue_workout(self, plan_id: int, session_id: int) -> None:
-        """Set the queued workout for a plan. Deletes any existing queued workout."""
-        conn = get_connection()
-        # Get existing queued session to delete it
-        row = conn.execute(
-            "SELECT queued_session_id FROM plans WHERE id = ?", (plan_id,)
-        ).fetchone()
-        old_session_id = row["queued_session_id"] if row else None
-
-        # Update the queue pointer
-        conn.execute(
-            "UPDATE plans SET queued_session_id = ? WHERE id = ?",
-            (session_id, plan_id),
-        )
-
-        # Delete old queued session if it exists (exercises cascade delete)
-        if old_session_id:
-            conn.execute("DELETE FROM workout_sessions WHERE id = ?", (old_session_id,))
-
-        conn.commit()
-        conn.close()
+        db = get_db()
+        try:
+            row = db.query(PlanModel).filter(
+                PlanModel.id == plan_id,
+                PlanModel.user_id == self.user_id,
+            ).first()
+            if row:
+                old_session_id = row.queued_session_id
+                row.queued_session_id = session_id
+                if old_session_id:
+                    old_session = db.query(WorkoutSessionModel).filter(
+                        WorkoutSessionModel.id == old_session_id
+                    ).first()
+                    if old_session:
+                        db.delete(old_session)
+                db.commit()
+        finally:
+            db.close()
 
     def clear_queue(self, plan_id: int) -> None:
-        """Clear the queued workout for a plan."""
-        conn = get_connection()
-        conn.execute(
-            "UPDATE plans SET queued_session_id = NULL WHERE id = ?",
-            (plan_id,),
-        )
-        conn.commit()
-        conn.close()
+        db = get_db()
+        try:
+            row = db.query(PlanModel).filter(
+                PlanModel.id == plan_id,
+                PlanModel.user_id == self.user_id,
+            ).first()
+            if row:
+                row.queued_session_id = None
+                db.commit()
+        finally:
+            db.close()
 
     def get_queued_session(self, plan_id: int) -> Optional[WorkoutSession]:
-        """Get the queued workout session for a plan."""
-        conn = get_connection()
-        row = conn.execute(
-            """
-            SELECT ws.*, p.name as plan_name
-            FROM plans pl
-            JOIN workout_sessions ws ON pl.queued_session_id = ws.id
-            LEFT JOIN plans p ON ws.plan_id = p.id
-            WHERE pl.id = ?
-            """,
-            (plan_id,),
-        ).fetchone()
-        conn.close()
-        if row is None:
-            return None
-        return self._row_to_session(row)
-
-    def _row_to_session(self, row: sqlite3.Row) -> WorkoutSession:
-        """Convert a row to WorkoutSession (used by get_queued_session)."""
-        created_at = None
-        if row["created_at"]:
-            created_at = datetime.fromisoformat(row["created_at"])
-        completed_at = None
-        if row["completed_at"]:
-            completed_at = datetime.fromisoformat(row["completed_at"])
-        return WorkoutSession(
-            id=row["id"],
-            plan_id=row["plan_id"],
-            title=row["title"],
-            date=date.fromisoformat(row["date"]),
-            status=row["status"],
-            notes=row["notes"],
-            duration_minutes=row["duration_minutes"],
-            user_context=row["user_context"],
-            llm_reasoning=row["llm_reasoning"],
-            created_at=created_at,
-            completed_at=completed_at,
-            plan_name=row["plan_name"] if "plan_name" in row.keys() else None,
-        )
-
-    def _row_to_plan(self, row: sqlite3.Row) -> Plan:
-        created_at = None
-        if row["created_at"]:
-            created_at = datetime.fromisoformat(row["created_at"])
-        return Plan(
-            id=row["id"],
-            name=row["name"],
-            description=row["description"] or "",
-            is_active=bool(row["is_active"]),
-            queued_session_id=row["queued_session_id"],
-            created_at=created_at,
-        )
+        db = get_db()
+        try:
+            plan = db.query(PlanModel).filter(
+                PlanModel.id == plan_id,
+                PlanModel.user_id == self.user_id,
+            ).first()
+            if not plan or not plan.queued_session_id:
+                return None
+            session_row = db.query(WorkoutSessionModel).filter(
+                WorkoutSessionModel.id == plan.queued_session_id
+            ).first()
+            if session_row is None:
+                return None
+            plan_name = None
+            if session_row.plan_id:
+                p = db.query(PlanModel).filter(PlanModel.id == session_row.plan_id).first()
+                if p:
+                    plan_name = p.name
+            return _session_to_domain(session_row, plan_name=plan_name)
+        finally:
+            db.close()
 
 
 class SessionRepository:
-    def create(self, session: WorkoutSession) -> int:
-        conn = get_connection()
-        cursor = conn.execute(
-            """
-            INSERT INTO workout_sessions
-            (plan_id, title, date, status, notes, duration_minutes, user_context, llm_reasoning)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                session.plan_id,
-                session.title,
-                session.date.isoformat(),
-                session.status,
-                session.notes,
-                session.duration_minutes,
-                session.user_context,
-                session.llm_reasoning,
-            ),
+    def __init__(self, user_id: int = 1):
+        self.user_id = user_id
+
+    def _query_with_plan_name(self, db: Session):
+        """Base query that joins plan name."""
+        return db.query(
+            WorkoutSessionModel,
+            PlanModel.name.label("plan_name"),
+        ).outerjoin(
+            PlanModel,
+            WorkoutSessionModel.plan_id == PlanModel.id,
+        ).filter(
+            WorkoutSessionModel.user_id == self.user_id,
         )
-        session_id = cursor.lastrowid
-        conn.commit()
-        conn.close()
-        return session_id
+
+    def create(self, session: WorkoutSession) -> int:
+        db = get_db()
+        try:
+            row = WorkoutSessionModel(
+                user_id=self.user_id,
+                plan_id=session.plan_id,
+                title=session.title,
+                date=session.date,
+                status=session.status,
+                notes=session.notes,
+                duration_minutes=session.duration_minutes,
+                user_context=session.user_context,
+                llm_reasoning=session.llm_reasoning,
+                completed_at=session.completed_at,
+            )
+            db.add(row)
+            db.commit()
+            return row.id
+        finally:
+            db.close()
 
     def get_by_id(self, session_id: int) -> Optional[WorkoutSession]:
-        conn = get_connection()
-        row = conn.execute(
-            """
-            SELECT ws.*, p.name as plan_name
-            FROM workout_sessions ws
-            LEFT JOIN plans p ON ws.plan_id = p.id
-            WHERE ws.id = ?
-            """,
-            (session_id,),
-        ).fetchone()
-        conn.close()
-        if row is None:
-            return None
-        return self._row_to_session(row)
+        db = get_db()
+        try:
+            result = self._query_with_plan_name(db).filter(
+                WorkoutSessionModel.id == session_id,
+            ).first()
+            if result is None:
+                return None
+            row, plan_name = result
+            return _session_to_domain(row, plan_name=plan_name)
+        finally:
+            db.close()
 
     def get_by_date(self, target_date: date) -> Optional[WorkoutSession]:
-        conn = get_connection()
-        row = conn.execute(
-            """
-            SELECT ws.*, p.name as plan_name
-            FROM workout_sessions ws
-            LEFT JOIN plans p ON ws.plan_id = p.id
-            WHERE ws.date = ?
-            ORDER BY ws.created_at DESC LIMIT 1
-            """,
-            (target_date.isoformat(),),
-        ).fetchone()
-        conn.close()
-        if row is None:
-            return None
-        return self._row_to_session(row)
+        db = get_db()
+        try:
+            result = self._query_with_plan_name(db).filter(
+                WorkoutSessionModel.date == target_date,
+            ).order_by(desc(WorkoutSessionModel.created_at)).first()
+            if result is None:
+                return None
+            row, plan_name = result
+            return _session_to_domain(row, plan_name=plan_name)
+        finally:
+            db.close()
 
     def get_latest_planned(self) -> Optional[WorkoutSession]:
-        conn = get_connection()
-        row = conn.execute(
-            """
-            SELECT ws.*, p.name as plan_name
-            FROM workout_sessions ws
-            LEFT JOIN plans p ON ws.plan_id = p.id
-            WHERE ws.status = 'planned'
-            ORDER BY ws.date DESC, ws.created_at DESC LIMIT 1
-            """
-        ).fetchone()
-        conn.close()
-        if row is None:
-            return None
-        return self._row_to_session(row)
+        db = get_db()
+        try:
+            result = self._query_with_plan_name(db).filter(
+                WorkoutSessionModel.status == "planned",
+            ).order_by(
+                desc(WorkoutSessionModel.date),
+                desc(WorkoutSessionModel.created_at),
+            ).first()
+            if result is None:
+                return None
+            row, plan_name = result
+            return _session_to_domain(row, plan_name=plan_name)
+        finally:
+            db.close()
 
     def list_recent(self, limit: int = 30, plan_id: Optional[int] = None) -> List[WorkoutSession]:
-        conn = get_connection()
-        if plan_id:
-            rows = conn.execute(
-                """
-                SELECT ws.*, p.name as plan_name
-                FROM workout_sessions ws
-                LEFT JOIN plans p ON ws.plan_id = p.id
-                WHERE ws.plan_id = ?
-                ORDER BY ws.date DESC, ws.created_at DESC LIMIT ?
-                """,
-                (plan_id, limit),
-            ).fetchall()
-        else:
-            rows = conn.execute(
-                """
-                SELECT ws.*, p.name as plan_name
-                FROM workout_sessions ws
-                LEFT JOIN plans p ON ws.plan_id = p.id
-                ORDER BY ws.date DESC, ws.created_at DESC LIMIT ?
-                """,
-                (limit,),
-            ).fetchall()
-        conn.close()
-        return [self._row_to_session(row) for row in rows]
+        db = get_db()
+        try:
+            q = self._query_with_plan_name(db)
+            if plan_id:
+                q = q.filter(WorkoutSessionModel.plan_id == plan_id)
+            results = q.order_by(
+                desc(WorkoutSessionModel.date),
+                desc(WorkoutSessionModel.created_at),
+            ).limit(limit).all()
+            return [_session_to_domain(row, plan_name=pn) for row, pn in results]
+        finally:
+            db.close()
 
     def list_by_date_range(
         self,
@@ -299,139 +355,102 @@ class SessionRepository:
         plan_id: Optional[int] = None,
         limit: int = 50,
     ) -> List[WorkoutSession]:
-        """List sessions with filters applied in SQL before the limit."""
-        conn = get_connection()
-
-        conditions = []
-        params = []
-
-        if start_date:
-            conditions.append("ws.date >= ?")
-            params.append(start_date.isoformat())
-        if end_date:
-            conditions.append("ws.date <= ?")
-            params.append(end_date.isoformat())
-        if status:
-            conditions.append("ws.status = ?")
-            params.append(status)
-        if plan_id is not None:
-            conditions.append("ws.plan_id = ?")
-            params.append(plan_id)
-
-        where_clause = ""
-        if conditions:
-            where_clause = "WHERE " + " AND ".join(conditions)
-
-        params.append(limit)
-
-        rows = conn.execute(
-            f"""
-            SELECT ws.*, p.name as plan_name
-            FROM workout_sessions ws
-            LEFT JOIN plans p ON ws.plan_id = p.id
-            {where_clause}
-            ORDER BY ws.date DESC, ws.created_at DESC
-            LIMIT ?
-            """,
-            params,
-        ).fetchall()
-        conn.close()
-        return [self._row_to_session(row) for row in rows]
+        db = get_db()
+        try:
+            q = self._query_with_plan_name(db)
+            if start_date:
+                q = q.filter(WorkoutSessionModel.date >= start_date)
+            if end_date:
+                q = q.filter(WorkoutSessionModel.date <= end_date)
+            if status:
+                q = q.filter(WorkoutSessionModel.status == status)
+            if plan_id is not None:
+                q = q.filter(WorkoutSessionModel.plan_id == plan_id)
+            results = q.order_by(
+                desc(WorkoutSessionModel.date),
+                desc(WorkoutSessionModel.created_at),
+            ).limit(limit).all()
+            return [_session_to_domain(row, plan_name=pn) for row, pn in results]
+        finally:
+            db.close()
 
     def list_completed(self, limit: int = 10, plan_id: Optional[int] = None) -> List[WorkoutSession]:
-        conn = get_connection()
-        if plan_id:
-            rows = conn.execute(
-                """
-                SELECT ws.*, p.name as plan_name
-                FROM workout_sessions ws
-                LEFT JOIN plans p ON ws.plan_id = p.id
-                WHERE ws.status = 'completed' AND ws.plan_id = ?
-                ORDER BY ws.date DESC LIMIT ?
-                """,
-                (plan_id, limit),
-            ).fetchall()
-        else:
-            rows = conn.execute(
-                """
-                SELECT ws.*, p.name as plan_name
-                FROM workout_sessions ws
-                LEFT JOIN plans p ON ws.plan_id = p.id
-                WHERE ws.status = 'completed'
-                ORDER BY ws.date DESC LIMIT ?
-                """,
-                (limit,),
-            ).fetchall()
-        conn.close()
-        return [self._row_to_session(row) for row in rows]
+        db = get_db()
+        try:
+            q = self._query_with_plan_name(db).filter(
+                WorkoutSessionModel.status == "completed",
+            )
+            if plan_id:
+                q = q.filter(WorkoutSessionModel.plan_id == plan_id)
+            results = q.order_by(desc(WorkoutSessionModel.date)).limit(limit).all()
+            return [_session_to_domain(row, plan_name=pn) for row, pn in results]
+        finally:
+            db.close()
 
     def update_status(
         self, session_id: int, status: str, completed_at: Optional[datetime] = None
     ) -> None:
-        conn = get_connection()
-        conn.execute(
-            "UPDATE workout_sessions SET status = ?, completed_at = ? WHERE id = ?",
-            (status, completed_at, session_id),
-        )
-        conn.commit()
-        conn.close()
+        db = get_db()
+        try:
+            row = db.query(WorkoutSessionModel).filter(
+                WorkoutSessionModel.id == session_id,
+                WorkoutSessionModel.user_id == self.user_id,
+            ).first()
+            if row:
+                row.status = status
+                row.completed_at = completed_at
+                db.commit()
+        finally:
+            db.close()
 
     def update(self, session: WorkoutSession) -> None:
-        conn = get_connection()
-        conn.execute(
-            """
-            UPDATE workout_sessions SET
-                plan_id = ?,
-                title = ?,
-                status = ?,
-                notes = ?,
-                duration_minutes = ?,
-                user_context = ?,
-                llm_reasoning = ?,
-                completed_at = ?
-            WHERE id = ?
-            """,
-            (
-                session.plan_id,
-                session.title,
-                session.status,
-                session.notes,
-                session.duration_minutes,
-                session.user_context,
-                session.llm_reasoning,
-                session.completed_at,
-                session.id,
-            ),
-        )
-        conn.commit()
-        conn.close()
+        db = get_db()
+        try:
+            row = db.query(WorkoutSessionModel).filter(
+                WorkoutSessionModel.id == session.id,
+                WorkoutSessionModel.user_id == self.user_id,
+            ).first()
+            if row:
+                row.plan_id = session.plan_id
+                row.title = session.title
+                row.status = session.status
+                row.notes = session.notes
+                row.duration_minutes = session.duration_minutes
+                row.user_context = session.user_context
+                row.llm_reasoning = session.llm_reasoning
+                row.completed_at = session.completed_at
+                db.commit()
+        finally:
+            db.close()
 
     def get_by_date_and_title(
         self, target_date: date, title: str
     ) -> Optional[WorkoutSession]:
-        """Find a session by date and title for conflict detection."""
-        conn = get_connection()
-        row = conn.execute(
-            """
-            SELECT ws.*, p.name as plan_name
-            FROM workout_sessions ws
-            LEFT JOIN plans p ON ws.plan_id = p.id
-            WHERE ws.date = ? AND ws.title = ?
-            LIMIT 1
-            """,
-            (target_date.isoformat(), title),
-        ).fetchone()
-        conn.close()
-        if row is None:
-            return None
-        return self._row_to_session(row)
+        db = get_db()
+        try:
+            result = self._query_with_plan_name(db).filter(
+                WorkoutSessionModel.date == target_date,
+                WorkoutSessionModel.title == title,
+            ).first()
+            if result is None:
+                return None
+            row, plan_name = result
+            return _session_to_domain(row, plan_name=plan_name)
+        finally:
+            db.close()
 
     def delete(self, session_id: int) -> None:
-        """Delete a session (exercises cascade automatically)."""
-        conn = get_connection()
-        conn.execute("DELETE FROM workout_sessions WHERE id = ?", (session_id,))
-        conn.commit()
-        conn.close()
+        db = get_db()
+        try:
+            row = db.query(WorkoutSessionModel).filter(
+                WorkoutSessionModel.id == session_id,
+                WorkoutSessionModel.user_id == self.user_id,
+            ).first()
+            if row:
+                db.delete(row)
+                db.commit()
+        finally:
+            db.close()
 
     def get_history_for_llm(self, limit: int = 10, plan_id: Optional[int] = None) -> str:
         sessions = self.list_completed(limit, plan_id)
@@ -455,117 +474,145 @@ class SessionRepository:
 
         return "\n".join(lines)
 
-    def _row_to_session(self, row: sqlite3.Row) -> WorkoutSession:
-        completed_at = None
-        if row["completed_at"]:
-            completed_at = datetime.fromisoformat(row["completed_at"])
-        created_at = None
-        if row["created_at"]:
-            created_at = datetime.fromisoformat(row["created_at"])
-
-        # Handle plan_name which may or may not be in the row
-        plan_name = None
-        try:
-            plan_name = row["plan_name"]
-        except (IndexError, KeyError):
-            pass
-
-        return WorkoutSession(
-            id=row["id"],
-            plan_id=row["plan_id"],
-            title=row["title"],
-            date=date.fromisoformat(row["date"]),
-            status=row["status"],
-            notes=row["notes"],
-            duration_minutes=row["duration_minutes"],
-            user_context=row["user_context"],
-            llm_reasoning=row["llm_reasoning"],
-            created_at=created_at,
-            completed_at=completed_at,
-            plan_name=plan_name,
-        )
-
 
 class ExerciseRepository:
     def bulk_create(
         self, session_id: int, entries: List[ExerciseEntry], entry_type: str = "actual"
     ) -> None:
-        conn = get_connection()
-        for i, entry in enumerate(entries):
-            conn.execute(
-                """
-                INSERT INTO exercise_entries (session_id, entry_type, text, order_index)
-                VALUES (?, ?, ?, ?)
-                """,
-                (session_id, entry_type, entry.text, i),
-            )
-        conn.commit()
-        conn.close()
+        db = get_db()
+        try:
+            for i, entry in enumerate(entries):
+                row = ExerciseEntryModel(
+                    session_id=session_id,
+                    entry_type=entry_type,
+                    text=entry.text,
+                    order_index=i,
+                )
+                db.add(row)
+            db.commit()
+        finally:
+            db.close()
 
     def get_by_session(
         self, session_id: int, entry_type: Optional[str] = None
     ) -> List[ExerciseEntry]:
-        conn = get_connection()
-        if entry_type:
-            rows = conn.execute(
-                "SELECT * FROM exercise_entries WHERE session_id = ? AND entry_type = ? ORDER BY order_index",
-                (session_id, entry_type),
-            ).fetchall()
-        else:
-            rows = conn.execute(
-                "SELECT * FROM exercise_entries WHERE session_id = ? ORDER BY order_index",
-                (session_id,),
-            ).fetchall()
-        conn.close()
-        return [self._row_to_entry(row) for row in rows]
+        db = get_db()
+        try:
+            q = db.query(ExerciseEntryModel).filter(
+                ExerciseEntryModel.session_id == session_id,
+            )
+            if entry_type:
+                q = q.filter(ExerciseEntryModel.entry_type == entry_type)
+            rows = q.order_by(ExerciseEntryModel.order_index).all()
+            return [_entry_to_domain(r) for r in rows]
+        finally:
+            db.close()
 
     def delete_by_session_and_type(self, session_id: int, entry_type: str) -> None:
-        conn = get_connection()
-        conn.execute(
-            "DELETE FROM exercise_entries WHERE session_id = ? AND entry_type = ?",
-            (session_id, entry_type),
-        )
-        conn.commit()
-        conn.close()
+        db = get_db()
+        try:
+            db.query(ExerciseEntryModel).filter(
+                ExerciseEntryModel.session_id == session_id,
+                ExerciseEntryModel.entry_type == entry_type,
+            ).delete()
+            db.commit()
+        finally:
+            db.close()
 
     def export_all_csv(self) -> str:
-        conn = get_connection()
-        rows = conn.execute(
-            """
-            SELECT
-                ws.date, p.name as plan_name, ws.title, ws.status, ws.notes as session_notes,
-                ws.duration_minutes,
-                ee.entry_type, ee.text, ee.order_index
-            FROM workout_sessions ws
-            LEFT JOIN plans p ON ws.plan_id = p.id
-            JOIN exercise_entries ee ON ws.id = ee.session_id
-            ORDER BY ws.date DESC, ee.order_index
-            """
-        ).fetchall()
-        conn.close()
+        db = get_db()
+        try:
+            rows = db.query(
+                WorkoutSessionModel.date,
+                PlanModel.name.label("plan_name"),
+                WorkoutSessionModel.title,
+                WorkoutSessionModel.status,
+                WorkoutSessionModel.notes.label("session_notes"),
+                WorkoutSessionModel.duration_minutes,
+                ExerciseEntryModel.entry_type,
+                ExerciseEntryModel.text,
+                ExerciseEntryModel.order_index,
+            ).outerjoin(
+                PlanModel, WorkoutSessionModel.plan_id == PlanModel.id
+            ).join(
+                ExerciseEntryModel, WorkoutSessionModel.id == ExerciseEntryModel.session_id
+            ).order_by(
+                desc(WorkoutSessionModel.date),
+                ExerciseEntryModel.order_index,
+            ).all()
 
-        lines = ["date,plan,title,status,session_notes,duration_minutes,entry_type,exercise"]
-        for row in rows:
-            # Escape commas in the exercise text
-            exercise_text = (row["text"] or "").replace(",", ";")
-            values = [
-                str(row["date"]),
-                (row["plan_name"] or "").replace(",", ";"),
-                (row["title"] or "").replace(",", ";"),
-                row["status"] or "",
-                (row["session_notes"] or "").replace(",", ";"),
-                str(row["duration_minutes"] or ""),
-                row["entry_type"] or "",
-                exercise_text,
-            ]
-            lines.append(",".join(values))
+            lines = ["date,plan,title,status,session_notes,duration_minutes,entry_type,exercise"]
+            for row in rows:
+                exercise_text = (row.text or "").replace(",", ";")
+                values = [
+                    str(row.date),
+                    (row.plan_name or "").replace(",", ";"),
+                    (row.title or "").replace(",", ";"),
+                    row.status or "",
+                    (row.session_notes or "").replace(",", ";"),
+                    str(row.duration_minutes or ""),
+                    row.entry_type or "",
+                    exercise_text,
+                ]
+                lines.append(",".join(values))
+            return "\n".join(lines)
+        finally:
+            db.close()
 
-        return "\n".join(lines)
 
-    def _row_to_entry(self, row: sqlite3.Row) -> ExerciseEntry:
-        return ExerciseEntry(
-            id=row["id"],
-            text=row["text"],
-            order_index=row["order_index"] or 0,
-            entry_type=row["entry_type"] or "actual",
-        )
+class UserRepository:
+    def create(self, email: str, password_hash: str) -> User:
+        db = get_db()
+        try:
+            user = User(email=email, password_hash=password_hash)
+            db.add(user)
+            db.commit()
+            db.refresh(user)
+            return user
+        finally:
+            db.close()
+
+    def get_by_email(self, email: str) -> Optional[User]:
+        db = get_db()
+        try:
+            return db.query(User).filter(User.email == email).first()
+        finally:
+            db.close()
+
+    def get_by_id(self, user_id: int) -> Optional[User]:
+        db = get_db()
+        try:
+            return db.query(User).filter(User.id == user_id).first()
+        finally:
+            db.close()
+
+
+class RateLimitRepository:
+    def __init__(self, user_id: int):
+        self.user_id = user_id
+
+    def count_today(self, endpoint: str) -> int:
+        db = get_db()
+        try:
+            from datetime import date as date_type
+            today_start = datetime.combine(date_type.today(), datetime.min.time())
+            count = db.query(func.count(RateLimitEntry.id)).filter(
+                RateLimitEntry.user_id == self.user_id,
+                RateLimitEntry.endpoint == endpoint,
+                RateLimitEntry.hit_at >= today_start,
+            ).scalar()
+            return count or 0
+        finally:
+            db.close()
+
+    def record_hit(self, endpoint: str) -> None:
+        db = get_db()
+        try:
+            entry = RateLimitEntry(
+                user_id=self.user_id,
+                endpoint=endpoint,
+            )
+            db.add(entry)
+            db.commit()
+        finally:
+            db.close()

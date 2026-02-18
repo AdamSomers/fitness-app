@@ -1,21 +1,44 @@
-import sqlite3
+"""Database connection management using SQLAlchemy."""
+import os
 from pathlib import Path
 
-from .schema import SCHEMA_SQL
+from sqlalchemy import create_engine, event
+from sqlalchemy.orm import sessionmaker, Session
 
-DB_PATH = Path(__file__).parent.parent / "data" / "fitness.db"
+from .models import Base
+
+# Determine database URL: use DATABASE_URL env var (Postgres) or fall back to SQLite
+_database_url = os.environ.get("DATABASE_URL", "")
+
+if _database_url:
+    # Handle Heroku/Fly-style postgres:// -> postgresql://
+    if _database_url.startswith("postgres://"):
+        _database_url = _database_url.replace("postgres://", "postgresql://", 1)
+    engine = create_engine(_database_url, pool_pre_ping=True)
+else:
+    # SQLite fallback for local dev
+    db_path = Path(__file__).parent.parent / "data" / "fitness.db"
+    db_path.parent.mkdir(exist_ok=True)
+    engine = create_engine(
+        f"sqlite:///{db_path}",
+        connect_args={"check_same_thread": False},
+    )
+    # Enable foreign keys for SQLite
+    @event.listens_for(engine, "connect")
+    def _set_sqlite_pragma(dbapi_connection, connection_record):
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
 
 
-def get_connection() -> sqlite3.Connection:
-    DB_PATH.parent.mkdir(exist_ok=True)
-    conn = sqlite3.connect(DB_PATH, check_same_thread=False)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys = ON")
-    return conn
+SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+
+
+def get_db() -> Session:
+    """Get a database session. Use as a context manager or call .close() manually."""
+    return SessionLocal()
 
 
 def init_db() -> None:
-    conn = get_connection()
-    conn.executescript(SCHEMA_SQL)
-    conn.commit()
-    conn.close()
+    """Create all tables if they don't exist."""
+    Base.metadata.create_all(bind=engine)

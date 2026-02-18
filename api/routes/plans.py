@@ -1,7 +1,7 @@
 """Plan endpoints."""
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends
 
-from database.repositories import PlanRepository, ProfileRepository
+from database.repositories import PlanRepository, ProfileRepository, SessionRepository
 from models.domain import Plan, UserProfile
 from llm.client import generate_completion, generate_chat_completion
 from llm.prompts import (
@@ -22,6 +22,7 @@ from api.schemas import (
     ExampleWorkoutsRequest,
     ExampleWorkoutsResponse,
 )
+from api.auth import get_current_user_id
 
 router = APIRouter(tags=["plans"])
 
@@ -38,8 +39,8 @@ def _plan_to_response(plan: Plan) -> PlanResponse:
 
 
 @router.get("/plans", response_model=list)
-def list_plans(active_only: bool = False):
-    repo = PlanRepository()
+def list_plans(active_only: bool = False, user_id: int = Depends(get_current_user_id)):
+    repo = PlanRepository(user_id=user_id)
     if active_only:
         plans = repo.list_active()
     else:
@@ -48,8 +49,8 @@ def list_plans(active_only: bool = False):
 
 
 @router.post("/plans", response_model=PlanResponse)
-def create_plan(plan: PlanCreate):
-    repo = PlanRepository()
+def create_plan(plan: PlanCreate, user_id: int = Depends(get_current_user_id)):
+    repo = PlanRepository(user_id=user_id)
     new_plan = Plan(
         name=plan.name,
         description=plan.description,
@@ -61,8 +62,8 @@ def create_plan(plan: PlanCreate):
 
 
 @router.get("/plans/{plan_id}", response_model=PlanResponse)
-def get_plan(plan_id: int):
-    repo = PlanRepository()
+def get_plan(plan_id: int, user_id: int = Depends(get_current_user_id)):
+    repo = PlanRepository(user_id=user_id)
     plan = repo.get_by_id(plan_id)
     if plan is None:
         raise HTTPException(status_code=404, detail="Plan not found")
@@ -70,8 +71,8 @@ def get_plan(plan_id: int):
 
 
 @router.put("/plans/{plan_id}", response_model=PlanResponse)
-def update_plan(plan_id: int, update: PlanUpdate):
-    repo = PlanRepository()
+def update_plan(plan_id: int, update: PlanUpdate, user_id: int = Depends(get_current_user_id)):
+    repo = PlanRepository(user_id=user_id)
     plan = repo.get_by_id(plan_id)
     if plan is None:
         raise HTTPException(status_code=404, detail="Plan not found")
@@ -86,8 +87,8 @@ def update_plan(plan_id: int, update: PlanUpdate):
 
 
 @router.delete("/plans/{plan_id}")
-def archive_plan(plan_id: int):
-    repo = PlanRepository()
+def archive_plan(plan_id: int, user_id: int = Depends(get_current_user_id)):
+    repo = PlanRepository(user_id=user_id)
     plan = repo.get_by_id(plan_id)
     if plan is None:
         raise HTTPException(status_code=404, detail="Plan not found")
@@ -96,9 +97,9 @@ def archive_plan(plan_id: int):
 
 
 @router.post("/plans/chat", response_model=PlanChatResponse)
-def plan_chat(req: PlanChatRequest):
-    profile_repo = ProfileRepository()
-    plan_repo = PlanRepository()
+def plan_chat(req: PlanChatRequest, user_id: int = Depends(get_current_user_id)):
+    profile_repo = ProfileRepository(user_id=user_id)
+    plan_repo = PlanRepository(user_id=user_id)
     profile = profile_repo.get() or UserProfile()
 
     if req.plan_id:
@@ -114,7 +115,7 @@ def plan_chat(req: PlanChatRequest):
 
 
 @router.post("/plans/extract", response_model=ExtractPlanResponse)
-def extract_plan(req: ExtractPlanRequest):
+def extract_plan(req: ExtractPlanRequest, user_id: int = Depends(get_current_user_id)):
     system, user_msg = build_plan_extraction_prompt(req.messages)
     response = generate_completion(system, user_msg)
     name, description = parse_plan_data(response)
@@ -122,8 +123,8 @@ def extract_plan(req: ExtractPlanRequest):
 
 
 @router.post("/plans/examples", response_model=ExampleWorkoutsResponse)
-def generate_examples(req: ExampleWorkoutsRequest):
-    profile_repo = ProfileRepository()
+def generate_examples(req: ExampleWorkoutsRequest, user_id: int = Depends(get_current_user_id)):
+    profile_repo = ProfileRepository(user_id=user_id)
     profile = profile_repo.get() or UserProfile()
     system, user_msg = build_example_workouts_prompt(
         req.plan_name, req.plan_description, profile

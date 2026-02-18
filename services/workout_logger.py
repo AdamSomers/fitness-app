@@ -10,10 +10,11 @@ from database.repositories import ProfileRepository
 
 
 class WorkoutLogger:
-    def __init__(self):
-        self.session_repo = SessionRepository()
+    def __init__(self, user_id: int):
+        self.user_id = user_id
+        self.session_repo = SessionRepository(user_id=user_id)
         self.exercise_repo = ExerciseRepository()
-        self.profile_repo = ProfileRepository()
+        self.profile_repo = ProfileRepository(user_id=user_id)
 
     def parse_freeform(
         self, text: str, planned_exercises: Optional[List[ExerciseEntry]] = None
@@ -90,16 +91,7 @@ class WorkoutLogger:
         return generate_completion(system, user_message, max_tokens=500)
 
     def parse_import_text(self, text: str) -> List[dict]:
-        """Parse freeform workout history text into structured workout data.
-
-        Returns a list of workout dicts, each containing:
-        - date: str (ISO format)
-        - title: str
-        - duration_minutes: int or None
-        - duration_estimated: bool
-        - exercises: List[str]
-        - notes: str
-        """
+        """Parse freeform workout history text into structured workout data."""
         system, user_message = build_import_prompt(text)
         response = generate_completion(system, user_message)
         return parse_workout_import(response)

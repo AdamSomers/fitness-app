@@ -2,11 +2,12 @@
 from datetime import date
 from typing import Optional, List
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException, Depends
 
 from database.repositories import ExerciseRepository
 from services.history import HistoryService
 from api.schemas import SessionResponse, ExerciseSchema
+from api.auth import get_current_user_id
 
 router = APIRouter(tags=["history"])
 
@@ -47,8 +48,9 @@ def get_history(
     status: Optional[str] = None,
     plan_id: Optional[int] = None,
     limit: int = 50,
+    user_id: int = Depends(get_current_user_id),
 ):
-    history_service = HistoryService()
+    history_service = HistoryService(user_id=user_id)
     exercise_repo = ExerciseRepository()
 
     start = date.fromisoformat(start_date) if start_date else None
@@ -72,11 +74,10 @@ def get_history(
 
 
 @router.get("/history/{session_id}", response_model=SessionResponse)
-def get_session_detail(session_id: int):
-    history_service = HistoryService()
+def get_session_detail(session_id: int, user_id: int = Depends(get_current_user_id)):
+    history_service = HistoryService(user_id=user_id)
     session = history_service.get_session_with_exercises(session_id)
     if session is None:
-        from fastapi import HTTPException
         raise HTTPException(status_code=404, detail="Session not found")
     return _session_to_response(
         session,

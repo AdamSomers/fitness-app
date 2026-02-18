@@ -42,10 +42,10 @@ class ImportResult:
 class DataTransferService:
     """Handles export and import of all app data."""
 
-    def __init__(self):
-        self.profile_repo = ProfileRepository()
-        self.plan_repo = PlanRepository()
-        self.session_repo = SessionRepository()
+    def __init__(self, user_id: int):
+        self.profile_repo = ProfileRepository(user_id=user_id)
+        self.plan_repo = PlanRepository(user_id=user_id)
+        self.session_repo = SessionRepository(user_id=user_id)
         self.exercise_repo = ExerciseRepository()
 
     # === EXPORT METHODS ===

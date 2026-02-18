@@ -2,7 +2,7 @@
 from datetime import date, datetime
 from typing import Optional, List
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends
 
 from database.repositories import (
     ProfileRepository,
@@ -28,6 +28,7 @@ from api.schemas import (
     ParseImportResponse,
     ImportWorkoutsRequest,
 )
+from api.auth import get_current_user_id
 
 router = APIRouter(tags=["workouts"])
 
@@ -66,8 +67,8 @@ def _session_to_response(
 
 
 @router.post("/workouts/generate", response_model=GenerateResponse)
-def generate_workout(req: GenerateRequest):
-    generator = WorkoutGenerator()
+def generate_workout(req: GenerateRequest, user_id: int = Depends(get_current_user_id)):
+    generator = WorkoutGenerator(user_id=user_id)
     session = generator.generate(plan_id=req.plan_id, user_context=req.user_context)
     return GenerateResponse(
         title=session.title or "Workout",
@@ -78,9 +79,9 @@ def generate_workout(req: GenerateRequest):
 
 
 @router.post("/workouts/queue", response_model=SessionResponse)
-def queue_workout(req: QueueRequest):
-    generator = WorkoutGenerator()
-    plan_repo = PlanRepository()
+def queue_workout(req: QueueRequest, user_id: int = Depends(get_current_user_id)):
+    generator = WorkoutGenerator(user_id=user_id)
+    plan_repo = PlanRepository(user_id=user_id)
 
     plan = plan_repo.get_by_id(req.plan_id)
     if plan is None:
@@ -104,7 +105,7 @@ def queue_workout(req: QueueRequest):
     session_id = generator.save_session(session)
     plan_repo.queue_workout(req.plan_id, session_id)
 
-    session_repo = SessionRepository()
+    session_repo = SessionRepository(user_id=user_id)
     exercise_repo = ExerciseRepository()
     saved = session_repo.get_by_id(session_id)
     planned = exercise_repo.get_by_session(session_id, "planned")
@@ -112,8 +113,8 @@ def queue_workout(req: QueueRequest):
 
 
 @router.get("/workouts/{session_id}", response_model=SessionResponse)
-def get_workout(session_id: int):
-    session_repo = SessionRepository()
+def get_workout(session_id: int, user_id: int = Depends(get_current_user_id)):
+    session_repo = SessionRepository(user_id=user_id)
     exercise_repo = ExerciseRepository()
 
     session = session_repo.get_by_id(session_id)
@@ -126,8 +127,8 @@ def get_workout(session_id: int):
 
 
 @router.get("/workouts/queued/{plan_id}", response_model=Optional[SessionResponse])
-def get_queued_workout(plan_id: int):
-    plan_repo = PlanRepository()
+def get_queued_workout(plan_id: int, user_id: int = Depends(get_current_user_id)):
+    plan_repo = PlanRepository(user_id=user_id)
     exercise_repo = ExerciseRepository()
 
     session = plan_repo.get_queued_session(plan_id)
@@ -140,8 +141,8 @@ def get_queued_workout(plan_id: int):
 
 
 @router.post("/workouts/parse", response_model=ParseLogResponse)
-def parse_workout_log(req: ParseLogRequest):
-    logger = WorkoutLogger()
+def parse_workout_log(req: ParseLogRequest, user_id: int = Depends(get_current_user_id)):
+    logger = WorkoutLogger(user_id=user_id)
     planned = [
         ExerciseEntry(text=text, entry_type="planned")
         for text in req.planned_exercises
@@ -155,11 +156,11 @@ def parse_workout_log(req: ParseLogRequest):
 
 
 @router.post("/workouts/{session_id}/complete", response_model=SessionResponse)
-def complete_workout(session_id: int, req: CompleteSessionRequest):
-    logger = WorkoutLogger()
+def complete_workout(session_id: int, req: CompleteSessionRequest, user_id: int = Depends(get_current_user_id)):
+    logger = WorkoutLogger(user_id=user_id)
     exercise_repo = ExerciseRepository()
 
-    session_repo = SessionRepository()
+    session_repo = SessionRepository(user_id=user_id)
     session = session_repo.get_by_id(session_id)
     if session is None:
         raise HTTPException(status_code=404, detail="Session not found")
@@ -178,7 +179,7 @@ def complete_workout(session_id: int, req: CompleteSessionRequest):
 
     # Clear queue for this plan
     if completed.plan_id:
-        plan_repo = PlanRepository()
+        plan_repo = PlanRepository(user_id=user_id)
         plan_repo.clear_queue(completed.plan_id)
 
     planned = exercise_repo.get_by_session(session_id, "planned")
@@ -187,8 +188,8 @@ def complete_workout(session_id: int, req: CompleteSessionRequest):
 
 
 @router.post("/workouts/adhoc", response_model=SessionResponse)
-def create_adhoc_workout(req: AdhocSessionRequest):
-    logger = WorkoutLogger()
+def create_adhoc_workout(req: AdhocSessionRequest, user_id: int = Depends(get_current_user_id)):
+    logger = WorkoutLogger(user_id=user_id)
     exercise_repo = ExerciseRepository()
 
     exercises = [
@@ -215,9 +216,9 @@ def create_adhoc_workout(req: AdhocSessionRequest):
 
 
 @router.post("/workouts/feedback")
-def generate_feedback(req: FeedbackRequest):
-    logger = WorkoutLogger()
-    session_repo = SessionRepository()
+def generate_feedback(req: FeedbackRequest, user_id: int = Depends(get_current_user_id)):
+    logger = WorkoutLogger(user_id=user_id)
+    session_repo = SessionRepository(user_id=user_id)
 
     session = session_repo.get_by_id(req.session_id)
     if session is None:
@@ -228,8 +229,8 @@ def generate_feedback(req: FeedbackRequest):
 
 
 @router.delete("/workouts/{session_id}")
-def delete_workout(session_id: int):
-    session_repo = SessionRepository()
+def delete_workout(session_id: int, user_id: int = Depends(get_current_user_id)):
+    session_repo = SessionRepository(user_id=user_id)
     session = session_repo.get_by_id(session_id)
     if session is None:
         raise HTTPException(status_code=404, detail="Session not found")
@@ -238,15 +239,15 @@ def delete_workout(session_id: int):
 
 
 @router.post("/workouts/parse-import", response_model=ParseImportResponse)
-def parse_import_text(req: ParseImportRequest):
-    logger = WorkoutLogger()
+def parse_import_text(req: ParseImportRequest, user_id: int = Depends(get_current_user_id)):
+    logger = WorkoutLogger(user_id=user_id)
     workouts = logger.parse_import_text(req.text)
     return ParseImportResponse(workouts=workouts)
 
 
 @router.post("/workouts/import-batch")
-def import_workouts_batch(req: ImportWorkoutsRequest):
-    logger = WorkoutLogger()
+def import_workouts_batch(req: ImportWorkoutsRequest, user_id: int = Depends(get_current_user_id)):
+    logger = WorkoutLogger(user_id=user_id)
     imported = 0
     errors = []
 

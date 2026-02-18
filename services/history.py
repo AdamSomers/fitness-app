@@ -6,8 +6,8 @@ from models.domain import WorkoutSession
 
 
 class HistoryService:
-    def __init__(self):
-        self.session_repo = SessionRepository()
+    def __init__(self, user_id: int):
+        self.session_repo = SessionRepository(user_id=user_id)
         self.exercise_repo = ExerciseRepository()
 
     def get_sessions(

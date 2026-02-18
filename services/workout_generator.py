@@ -9,11 +9,12 @@ from models.domain import WorkoutSession, UserProfile, Plan
 
 
 class WorkoutGenerator:
-    def __init__(self):
-        self.profile_repo = ProfileRepository()
-        self.session_repo = SessionRepository()
+    def __init__(self, user_id: int):
+        self.user_id = user_id
+        self.profile_repo = ProfileRepository(user_id=user_id)
+        self.session_repo = SessionRepository(user_id=user_id)
         self.exercise_repo = ExerciseRepository()
-        self.plan_repo = PlanRepository()
+        self.plan_repo = PlanRepository(user_id=user_id)
 
     def generate(self, plan_id: Optional[int] = None, user_context: str = "") -> WorkoutSession:
         profile = self.profile_repo.get() or UserProfile()

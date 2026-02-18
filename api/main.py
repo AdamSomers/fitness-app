@@ -3,12 +3,12 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from database.connection import init_db
-from api.routes import profile, plans, workouts, history, dev
+from api.routes import auth, profile, plans, workouts, history, dev
 
 # Initialize database on startup
 init_db()
 
-app = FastAPI(title="Fitness AI", version="1.0.0")
+app = FastAPI(title="Fitness AI", version="2.0.0")
 
 # CORS for React dev server
 app.add_middleware(
@@ -20,6 +20,7 @@ app.add_middleware(
 )
 
 # Register routers
+app.include_router(auth.router, prefix="/api")
 app.include_router(profile.router, prefix="/api")
 app.include_router(plans.router, prefix="/api")
 app.include_router(workouts.router, prefix="/api")

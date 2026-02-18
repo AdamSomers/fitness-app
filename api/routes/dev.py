@@ -1,7 +1,7 @@
 """Dev tools endpoints."""
 from datetime import date, timedelta
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends
 
 from database.repositories import (
     ProfileRepository,
@@ -24,20 +24,21 @@ from api.schemas import (
     SimulateResponse,
     SimulateWorkout,
 )
+from api.auth import get_current_user_id
 
 router = APIRouter(prefix="/dev", tags=["dev"])
 
 
 @router.post("/export")
-def export_data():
-    service = DataTransferService()
+def export_data(user_id: int = Depends(get_current_user_id)):
+    service = DataTransferService(user_id=user_id)
     json_str = service.export_all()
     return {"data": json_str}
 
 
 @router.post("/validate-import", response_model=ImportValidateResponse)
-def validate_import(req: ImportValidateRequest):
-    service = DataTransferService()
+def validate_import(req: ImportValidateRequest, user_id: int = Depends(get_current_user_id)):
+    service = DataTransferService(user_id=user_id)
     import json
     json_str = json.dumps(req.data)
     data, errors = service.validate_import_file(json_str)
@@ -74,8 +75,8 @@ def validate_import(req: ImportValidateRequest):
 
 
 @router.post("/import", response_model=ImportResultResponse)
-def import_data(req: ImportRequest):
-    service = DataTransferService()
+def import_data(req: ImportRequest, user_id: int = Depends(get_current_user_id)):
+    service = DataTransferService(user_id=user_id)
     result = service.import_data(req.data, req.conflict_resolutions)
     return ImportResultResponse(
         profiles_imported=result.profiles_imported,
@@ -89,10 +90,10 @@ def import_data(req: ImportRequest):
 
 
 @router.post("/simulate", response_model=SimulateResponse)
-def simulate_rollout(req: SimulateRequest):
-    profile_repo = ProfileRepository()
-    plan_repo = PlanRepository()
-    session_repo = SessionRepository()
+def simulate_rollout(req: SimulateRequest, user_id: int = Depends(get_current_user_id)):
+    profile_repo = ProfileRepository(user_id=user_id)
+    plan_repo = PlanRepository(user_id=user_id)
+    session_repo = SessionRepository(user_id=user_id)
 
     profile = profile_repo.get()
     if not profile:

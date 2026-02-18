@@ -27,7 +27,7 @@ class TestExport:
         mock_plan_repo_class.return_value.list_all.return_value = []
         mock_session_repo_class.return_value.list_recent.return_value = []
 
-        service = DataTransferService()
+        service = DataTransferService(user_id=1)
         result = json.loads(service.export_all())
 
         assert "version" in result
@@ -57,7 +57,7 @@ class TestExport:
         mock_plan_repo_class.return_value.list_all.return_value = []
         mock_session_repo_class.return_value.list_recent.return_value = []
 
-        service = DataTransferService()
+        service = DataTransferService(user_id=1)
         result = json.loads(service.export_all())
 
         assert result["profile"] is not None
@@ -85,7 +85,7 @@ class TestExport:
         mock_plan_repo_class.return_value.list_all.return_value = mock_plans
         mock_session_repo_class.return_value.list_recent.return_value = []
 
-        service = DataTransferService()
+        service = DataTransferService(user_id=1)
         result = json.loads(service.export_all())
 
         assert len(result["plans"]) == 2
@@ -127,7 +127,7 @@ class TestExport:
         )
         mock_exercise_repo_class.return_value = mock_exercise_repo
 
-        service = DataTransferService()
+        service = DataTransferService(user_id=1)
         result = json.loads(service.export_all())
 
         assert len(result["sessions"]) == 1
@@ -155,7 +155,7 @@ class TestExport:
         mock_plan_repo_class.return_value.list_all.return_value = []
         mock_session_repo_class.return_value.list_recent.return_value = []
 
-        service = DataTransferService()
+        service = DataTransferService(user_id=1)
         result = json.loads(service.export_all())
 
         assert result["profile"] is None
@@ -179,7 +179,7 @@ class TestValidateImport:
     ):
         from services.data_transfer import DataTransferService
 
-        service = DataTransferService()
+        service = DataTransferService(user_id=1)
         data, errors = service.validate_import_file("not valid json {{{")
 
         assert len(errors) > 0
@@ -198,7 +198,7 @@ class TestValidateImport:
     ):
         from services.data_transfer import DataTransferService
 
-        service = DataTransferService()
+        service = DataTransferService(user_id=1)
         data, errors = service.validate_import_file('{"profile": null, "plans": []}')
 
         assert len(errors) > 0
@@ -225,7 +225,7 @@ class TestValidateImport:
             "sessions": [],
         })
 
-        service = DataTransferService()
+        service = DataTransferService(user_id=1)
         data, errors = service.validate_import_file(valid_json)
 
         assert len(errors) == 0
@@ -251,7 +251,7 @@ class TestDetectConflicts:
         mock_profile_repo_class.return_value.get.return_value = UserProfile(goals="Existing")
         mock_plan_repo_class.return_value.list_all.return_value = []
 
-        service = DataTransferService()
+        service = DataTransferService(user_id=1)
         data = {
             "profile": {"goals": "Imported", "equipment": "", "injuries": "", "preferences": ""},
             "plans": [],
@@ -280,7 +280,7 @@ class TestDetectConflicts:
             Plan(id=1, name="Strength Training"),
         ]
 
-        service = DataTransferService()
+        service = DataTransferService(user_id=1)
         data = {
             "profile": None,
             "plans": [{"name": "Strength Training", "description": "New version"}],
@@ -314,7 +314,7 @@ class TestDetectConflicts:
         )
         mock_session_repo_class.return_value = mock_session_repo
 
-        service = DataTransferService()
+        service = DataTransferService(user_id=1)
         data = {
             "profile": None,
             "plans": [],
@@ -342,7 +342,7 @@ class TestDetectConflicts:
         mock_plan_repo_class.return_value.list_all.return_value = []
         mock_session_repo_class.return_value.get_by_date_and_title.return_value = None
 
-        service = DataTransferService()
+        service = DataTransferService(user_id=1)
         data = {
             "profile": {"goals": "Test"},
             "plans": [{"name": "New Plan"}],
@@ -374,7 +374,7 @@ class TestImportData:
         mock_profile_repo_class.return_value = mock_profile_repo
         mock_plan_repo_class.return_value.list_all.return_value = []
 
-        service = DataTransferService()
+        service = DataTransferService(user_id=1)
         data = {
             "profile": {"goals": "Get strong", "equipment": "Barbell", "injuries": "", "preferences": ""},
             "plans": [],
@@ -406,7 +406,7 @@ class TestImportData:
         mock_plan_repo.create.return_value = 1
         mock_plan_repo_class.return_value = mock_plan_repo
 
-        service = DataTransferService()
+        service = DataTransferService(user_id=1)
         data = {
             "profile": None,
             "plans": [{"name": "Strength", "description": "5x5", "is_active": True}],
@@ -442,7 +442,7 @@ class TestImportData:
         mock_exercise_repo = Mock()
         mock_exercise_repo_class.return_value = mock_exercise_repo
 
-        service = DataTransferService()
+        service = DataTransferService(user_id=1)
         data = {
             "profile": None,
             "plans": [],
@@ -489,7 +489,7 @@ class TestImportData:
 
         mock_exercise_repo_class.return_value = Mock()
 
-        service = DataTransferService()
+        service = DataTransferService(user_id=1)
         data = {
             "profile": None,
             "plans": [{"name": "Strength", "description": "5x5"}],
@@ -527,7 +527,7 @@ class TestImportData:
         mock_profile_repo_class.return_value = mock_profile_repo
         mock_plan_repo_class.return_value.list_all.return_value = []
 
-        service = DataTransferService()
+        service = DataTransferService(user_id=1)
         data = {
             "profile": {"goals": "Imported"},
             "plans": [],
@@ -556,7 +556,7 @@ class TestImportData:
         mock_profile_repo_class.return_value = mock_profile_repo
         mock_plan_repo_class.return_value.list_all.return_value = []
 
-        service = DataTransferService()
+        service = DataTransferService(user_id=1)
         data = {
             "profile": {"goals": "Imported", "equipment": "", "injuries": "", "preferences": ""},
             "plans": [],
@@ -599,7 +599,7 @@ class TestImportData:
         mock_exercise_repo = Mock()
         mock_exercise_repo_class.return_value = mock_exercise_repo
 
-        service = DataTransferService()
+        service = DataTransferService(user_id=1)
         data = {
             "profile": {"goals": "Test", "equipment": "", "injuries": "", "preferences": ""},
             "plans": [{"name": "Plan 1", "description": "Desc"}],

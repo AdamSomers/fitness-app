@@ -13,12 +13,12 @@ from models.domain import UserProfile, Plan, WorkoutSession, ExerciseEntry
 class TestProfileRepository:
     """Tests for ProfileRepository."""
 
-    def test_get_returns_none_when_empty(self, mock_get_connection):
-        repo = ProfileRepository()
+    def test_get_returns_none_when_empty(self, test_db):
+        repo = ProfileRepository(user_id=1)
         assert repo.get() is None
 
-    def test_upsert_creates_profile(self, mock_get_connection):
-        repo = ProfileRepository()
+    def test_upsert_creates_profile(self, test_db):
+        repo = ProfileRepository(user_id=1)
         profile = UserProfile(
             goals="Get strong",
             equipment="Barbell",
@@ -35,8 +35,8 @@ class TestProfileRepository:
         assert result.injuries == "None"
         assert result.preferences == "Morning"
 
-    def test_upsert_updates_existing(self, mock_get_connection):
-        repo = ProfileRepository()
+    def test_upsert_updates_existing(self, test_db):
+        repo = ProfileRepository(user_id=1)
 
         repo.upsert(UserProfile(goals="V1"))
         repo.upsert(UserProfile(goals="V2", equipment="Dumbbells"))
@@ -45,8 +45,8 @@ class TestProfileRepository:
         assert result.goals == "V2"
         assert result.equipment == "Dumbbells"
 
-    def test_handles_empty_fields(self, mock_get_connection):
-        repo = ProfileRepository()
+    def test_handles_empty_fields(self, test_db):
+        repo = ProfileRepository(user_id=1)
 
         repo.upsert(UserProfile(goals="Test", equipment="", injuries="", preferences=""))
 
@@ -58,8 +58,8 @@ class TestProfileRepository:
 class TestPlanRepository:
     """Tests for PlanRepository."""
 
-    def test_create_returns_id(self, mock_get_connection):
-        repo = PlanRepository()
+    def test_create_returns_id(self, test_db):
+        repo = PlanRepository(user_id=1)
         plan = Plan(name="Test Plan", description="Test description")
 
         plan_id = repo.create(plan)
@@ -67,8 +67,8 @@ class TestPlanRepository:
         assert plan_id is not None
         assert plan_id > 0
 
-    def test_get_by_id_retrieves_plan(self, mock_get_connection):
-        repo = PlanRepository()
+    def test_get_by_id_retrieves_plan(self, test_db):
+        repo = PlanRepository(user_id=1)
         plan_id = repo.create(Plan(name="5x5", description="Strength program"))
 
         result = repo.get_by_id(plan_id)
@@ -78,15 +78,15 @@ class TestPlanRepository:
         assert result.description == "Strength program"
         assert result.id == plan_id
 
-    def test_get_by_id_returns_none_for_missing(self, mock_get_connection):
-        repo = PlanRepository()
+    def test_get_by_id_returns_none_for_missing(self, test_db):
+        repo = PlanRepository(user_id=1)
 
         result = repo.get_by_id(999)
 
         assert result is None
 
-    def test_list_active_filters_archived(self, mock_get_connection):
-        repo = PlanRepository()
+    def test_list_active_filters_archived(self, test_db):
+        repo = PlanRepository(user_id=1)
         repo.create(Plan(name="Active", is_active=True))
         repo.create(Plan(name="Archived", is_active=False))
 
@@ -95,8 +95,8 @@ class TestPlanRepository:
         assert len(active_plans) == 1
         assert active_plans[0].name == "Active"
 
-    def test_list_all_returns_all_plans(self, mock_get_connection):
-        repo = PlanRepository()
+    def test_list_all_returns_all_plans(self, test_db):
+        repo = PlanRepository(user_id=1)
         repo.create(Plan(name="Active", is_active=True))
         repo.create(Plan(name="Archived", is_active=False))
 
@@ -104,8 +104,8 @@ class TestPlanRepository:
 
         assert len(all_plans) == 2
 
-    def test_archive_sets_inactive(self, mock_get_connection):
-        repo = PlanRepository()
+    def test_archive_sets_inactive(self, test_db):
+        repo = PlanRepository(user_id=1)
         plan_id = repo.create(Plan(name="Test"))
 
         repo.archive(plan_id)
@@ -113,8 +113,8 @@ class TestPlanRepository:
         plan = repo.get_by_id(plan_id)
         assert plan.is_active is False
 
-    def test_update_modifies_plan(self, mock_get_connection):
-        repo = PlanRepository()
+    def test_update_modifies_plan(self, test_db):
+        repo = PlanRepository(user_id=1)
         plan_id = repo.create(Plan(name="Original", description="Desc"))
 
         plan = repo.get_by_id(plan_id)
@@ -126,8 +126,8 @@ class TestPlanRepository:
         assert updated.name == "Updated"
         assert updated.description == "New description"
 
-    def test_get_by_name_finds_plan(self, mock_get_connection):
-        repo = PlanRepository()
+    def test_get_by_name_finds_plan(self, test_db):
+        repo = PlanRepository(user_id=1)
         repo.create(Plan(name="Strength Training", description="5x5"))
         repo.create(Plan(name="Cardio Plan", description="Running"))
 
@@ -137,8 +137,8 @@ class TestPlanRepository:
         assert result.name == "Strength Training"
         assert result.description == "5x5"
 
-    def test_get_by_name_returns_none_for_missing(self, mock_get_connection):
-        repo = PlanRepository()
+    def test_get_by_name_returns_none_for_missing(self, test_db):
+        repo = PlanRepository(user_id=1)
         repo.create(Plan(name="Existing Plan"))
 
         result = repo.get_by_name("Nonexistent Plan")
@@ -149,8 +149,8 @@ class TestPlanRepository:
 class TestSessionRepository:
     """Tests for SessionRepository."""
 
-    def test_create_and_retrieve(self, mock_get_connection):
-        repo = SessionRepository()
+    def test_create_and_retrieve(self, test_db):
+        repo = SessionRepository(user_id=1)
         session = WorkoutSession(
             date=date(2024, 1, 15),
             title="Test Workout",
@@ -165,15 +165,15 @@ class TestSessionRepository:
         assert result.date == date(2024, 1, 15)
         assert result.status == "planned"
 
-    def test_get_by_id_returns_none_for_missing(self, mock_get_connection):
-        repo = SessionRepository()
+    def test_get_by_id_returns_none_for_missing(self, test_db):
+        repo = SessionRepository(user_id=1)
 
         result = repo.get_by_id(999)
 
         assert result is None
 
-    def test_get_by_date(self, mock_get_connection):
-        repo = SessionRepository()
+    def test_get_by_date(self, test_db):
+        repo = SessionRepository(user_id=1)
         repo.create(WorkoutSession(date=date(2024, 1, 15), title="Target"))
         repo.create(WorkoutSession(date=date(2024, 1, 16), title="Other"))
 
@@ -182,8 +182,8 @@ class TestSessionRepository:
         assert result is not None
         assert result.title == "Target"
 
-    def test_list_recent_orders_by_date(self, mock_get_connection):
-        repo = SessionRepository()
+    def test_list_recent_orders_by_date(self, test_db):
+        repo = SessionRepository(user_id=1)
         repo.create(WorkoutSession(date=date(2024, 1, 10), title="Old"))
         repo.create(WorkoutSession(date=date(2024, 1, 15), title="New"))
 
@@ -193,8 +193,8 @@ class TestSessionRepository:
         assert sessions[0].title == "New"
         assert sessions[1].title == "Old"
 
-    def test_list_recent_respects_limit(self, mock_get_connection):
-        repo = SessionRepository()
+    def test_list_recent_respects_limit(self, test_db):
+        repo = SessionRepository(user_id=1)
         for i in range(5):
             repo.create(WorkoutSession(date=date(2024, 1, i + 1), title=f"Workout {i}"))
 
@@ -202,8 +202,8 @@ class TestSessionRepository:
 
         assert len(sessions) == 3
 
-    def test_list_by_date_range_filters_correctly(self, mock_get_connection):
-        repo = SessionRepository()
+    def test_list_by_date_range_filters_correctly(self, test_db):
+        repo = SessionRepository(user_id=1)
         repo.create(WorkoutSession(date=date(2024, 1, 10), title="Before", status="completed"))
         repo.create(WorkoutSession(date=date(2024, 1, 15), title="In Range", status="completed"))
         repo.create(WorkoutSession(date=date(2024, 1, 20), title="After", status="planned"))
@@ -229,8 +229,8 @@ class TestSessionRepository:
         assert len(sessions) == 1
         assert sessions[0].title == "After"
 
-    def test_list_completed_filters_status(self, mock_get_connection):
-        repo = SessionRepository()
+    def test_list_completed_filters_status(self, test_db):
+        repo = SessionRepository(user_id=1)
         repo.create(WorkoutSession(date=date(2024, 1, 15), status="planned"))
         repo.create(WorkoutSession(date=date(2024, 1, 14), status="completed"))
         repo.create(WorkoutSession(date=date(2024, 1, 13), status="skipped"))
@@ -240,8 +240,8 @@ class TestSessionRepository:
         assert len(completed) == 1
         assert completed[0].status == "completed"
 
-    def test_update_modifies_session(self, mock_get_connection):
-        repo = SessionRepository()
+    def test_update_modifies_session(self, test_db):
+        repo = SessionRepository(user_id=1)
         session_id = repo.create(WorkoutSession(
             date=date(2024, 1, 15),
             status="planned"
@@ -258,8 +258,8 @@ class TestSessionRepository:
         assert updated.notes == "Good workout"
         assert updated.duration_minutes == 45
 
-    def test_update_status(self, mock_get_connection):
-        repo = SessionRepository()
+    def test_update_status(self, test_db):
+        repo = SessionRepository(user_id=1)
         session_id = repo.create(WorkoutSession(date=date(2024, 1, 15), status="planned"))
 
         repo.update_status(session_id, "completed", datetime(2024, 1, 15, 10, 30))
@@ -268,8 +268,8 @@ class TestSessionRepository:
         assert session.status == "completed"
         assert session.completed_at is not None
 
-    def test_get_latest_planned(self, mock_get_connection):
-        repo = SessionRepository()
+    def test_get_latest_planned(self, test_db):
+        repo = SessionRepository(user_id=1)
         repo.create(WorkoutSession(date=date(2024, 1, 10), status="completed"))
         repo.create(WorkoutSession(date=date(2024, 1, 15), status="planned", title="Latest"))
         repo.create(WorkoutSession(date=date(2024, 1, 12), status="planned", title="Earlier"))
@@ -279,15 +279,15 @@ class TestSessionRepository:
         assert latest is not None
         assert latest.title == "Latest"
 
-    def test_get_history_for_llm_empty(self, mock_get_connection):
-        repo = SessionRepository()
+    def test_get_history_for_llm_empty(self, test_db):
+        repo = SessionRepository(user_id=1)
 
         history = repo.get_history_for_llm()
 
         assert "No previous workouts" in history
 
-    def test_get_by_date_and_title_finds_session(self, mock_get_connection):
-        repo = SessionRepository()
+    def test_get_by_date_and_title_finds_session(self, test_db):
+        repo = SessionRepository(user_id=1)
         repo.create(WorkoutSession(date=date(2024, 1, 15), title="Upper Body"))
         repo.create(WorkoutSession(date=date(2024, 1, 15), title="Lower Body"))
         repo.create(WorkoutSession(date=date(2024, 1, 16), title="Upper Body"))
@@ -298,16 +298,16 @@ class TestSessionRepository:
         assert result.title == "Lower Body"
         assert result.date == date(2024, 1, 15)
 
-    def test_get_by_date_and_title_returns_none_for_missing(self, mock_get_connection):
-        repo = SessionRepository()
+    def test_get_by_date_and_title_returns_none_for_missing(self, test_db):
+        repo = SessionRepository(user_id=1)
         repo.create(WorkoutSession(date=date(2024, 1, 15), title="Upper Body"))
 
         result = repo.get_by_date_and_title(date(2024, 1, 15), "Nonexistent")
 
         assert result is None
 
-    def test_delete_removes_session_and_exercises(self, mock_get_connection):
-        session_repo = SessionRepository()
+    def test_delete_removes_session_and_exercises(self, test_db):
+        session_repo = SessionRepository(user_id=1)
         exercise_repo = ExerciseRepository()
 
         session_id = session_repo.create(WorkoutSession(date=date(2024, 1, 15), title="Test"))
@@ -322,8 +322,8 @@ class TestSessionRepository:
 class TestExerciseRepository:
     """Tests for ExerciseRepository."""
 
-    def test_bulk_create_and_retrieve(self, mock_get_connection):
-        session_repo = SessionRepository()
+    def test_bulk_create_and_retrieve(self, test_db):
+        session_repo = SessionRepository(user_id=1)
         exercise_repo = ExerciseRepository()
 
         session_id = session_repo.create(WorkoutSession(date=date(2024, 1, 15)))
@@ -341,8 +341,8 @@ class TestExerciseRepository:
         assert result[1].text == "Bench: 3x5 @ 135 lbs"
         assert result[1].order_index == 1
 
-    def test_get_by_session_filters_by_type(self, mock_get_connection):
-        session_repo = SessionRepository()
+    def test_get_by_session_filters_by_type(self, test_db):
+        session_repo = SessionRepository(user_id=1)
         exercise_repo = ExerciseRepository()
 
         session_id = session_repo.create(WorkoutSession(date=date(2024, 1, 15)))
@@ -359,8 +359,8 @@ class TestExerciseRepository:
         assert actual[0].text == "Actual"
         assert len(all_exercises) == 2
 
-    def test_delete_by_session_and_type(self, mock_get_connection):
-        session_repo = SessionRepository()
+    def test_delete_by_session_and_type(self, test_db):
+        session_repo = SessionRepository(user_id=1)
         exercise_repo = ExerciseRepository()
 
         session_id = session_repo.create(WorkoutSession(date=date(2024, 1, 15)))
@@ -375,18 +375,15 @@ class TestExerciseRepository:
         assert len(planned) == 0
         assert len(actual) == 1
 
-    def test_cascade_delete_on_session_delete(self, mock_get_connection):
-        session_repo = SessionRepository()
+    def test_cascade_delete_on_session_delete(self, test_db):
+        session_repo = SessionRepository(user_id=1)
         exercise_repo = ExerciseRepository()
 
         session_id = session_repo.create(WorkoutSession(date=date(2024, 1, 15)))
         exercise_repo.bulk_create(session_id, [ExerciseEntry(text="Test")], "actual")
 
-        # Delete the session directly via connection
-        from database.connection import get_connection
-        conn = get_connection()
-        conn.execute("DELETE FROM workout_sessions WHERE id = ?", (session_id,))
-        conn.commit()
+        # Delete the session via the repository (which uses SQLAlchemy)
+        session_repo.delete(session_id)
 
         # Exercises should be cascade deleted
         exercises = exercise_repo.get_by_session(session_id)
@@ -396,9 +393,9 @@ class TestExerciseRepository:
 class TestPlanSessionIntegration:
     """Tests for Plan-Session integration features."""
 
-    def test_session_linked_to_plan(self, mock_get_connection):
-        plan_repo = PlanRepository()
-        session_repo = SessionRepository()
+    def test_session_linked_to_plan(self, test_db):
+        plan_repo = PlanRepository(user_id=1)
+        session_repo = SessionRepository(user_id=1)
 
         plan_id = plan_repo.create(Plan(name="Test Plan"))
         session_id = session_repo.create(WorkoutSession(
@@ -411,9 +408,9 @@ class TestPlanSessionIntegration:
         assert session.plan_id == plan_id
         assert session.plan_name == "Test Plan"
 
-    def test_list_recent_filters_by_plan(self, mock_get_connection):
-        plan_repo = PlanRepository()
-        session_repo = SessionRepository()
+    def test_list_recent_filters_by_plan(self, test_db):
+        plan_repo = PlanRepository(user_id=1)
+        session_repo = SessionRepository(user_id=1)
 
         plan1_id = plan_repo.create(Plan(name="Plan 1"))
         plan2_id = plan_repo.create(Plan(name="Plan 2"))
@@ -428,9 +425,9 @@ class TestPlanSessionIntegration:
         for session in plan1_sessions:
             assert session.plan_id == plan1_id
 
-    def test_queue_workout(self, mock_get_connection):
-        plan_repo = PlanRepository()
-        session_repo = SessionRepository()
+    def test_queue_workout(self, test_db):
+        plan_repo = PlanRepository(user_id=1)
+        session_repo = SessionRepository(user_id=1)
 
         plan_id = plan_repo.create(Plan(name="Test Plan"))
         session_id = session_repo.create(WorkoutSession(
@@ -445,9 +442,9 @@ class TestPlanSessionIntegration:
         assert queued is not None
         assert queued.id == session_id
 
-    def test_clear_queue(self, mock_get_connection):
-        plan_repo = PlanRepository()
-        session_repo = SessionRepository()
+    def test_clear_queue(self, test_db):
+        plan_repo = PlanRepository(user_id=1)
+        session_repo = SessionRepository(user_id=1)
 
         plan_id = plan_repo.create(Plan(name="Test Plan"))
         session_id = session_repo.create(WorkoutSession(date=date(2024, 1, 15), plan_id=plan_id))

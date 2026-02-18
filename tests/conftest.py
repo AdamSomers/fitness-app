@@ -1,8 +1,12 @@
 """Shared fixtures for tests."""
 import pytest
-import sqlite3
 from datetime import date, datetime
+
+from sqlalchemy import create_engine, event
+from sqlalchemy.orm import sessionmaker
+
 from models.domain import UserProfile, Plan, WorkoutSession, ExerciseEntry
+from database.models import Base, User
 
 
 @pytest.fixture
@@ -85,33 +89,39 @@ def planned_exercises():
 
 
 @pytest.fixture
-def in_memory_db():
-    """Create a shared in-memory SQLite database with schema.
+def test_engine():
+    """Create an in-memory SQLite engine for testing."""
+    engine = create_engine("sqlite:///:memory:")
 
-    Uses URI mode with cache=shared so multiple connections can access
-    the same in-memory database (repositories close connections after use).
-    """
-    from database.schema import SCHEMA_SQL
+    @event.listens_for(engine, "connect")
+    def _set_sqlite_pragma(dbapi_connection, connection_record):
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
 
-    # Use shared cache so multiple connections see the same data
-    db_uri = "file:test_db?mode=memory&cache=shared"
-    conn = sqlite3.connect(db_uri, uri=True)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys = ON")
-    conn.executescript(SCHEMA_SQL)
-    yield db_uri
-    conn.close()
+    Base.metadata.create_all(bind=engine)
+    return engine
 
 
 @pytest.fixture
-def mock_get_connection(in_memory_db, monkeypatch):
-    """Replace get_connection to use shared in-memory database."""
-    def _get_connection():
-        conn = sqlite3.connect(in_memory_db, uri=True)
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA foreign_keys = ON")
-        return conn
+def test_db(test_engine, monkeypatch):
+    """Replace database connection with test engine.
 
-    monkeypatch.setattr("database.connection.get_connection", _get_connection)
-    monkeypatch.setattr("database.repositories.get_connection", _get_connection)
-    return in_memory_db
+    Creates a test user (id=1) and patches get_db to use the test engine.
+    """
+    TestSession = sessionmaker(bind=test_engine, autoflush=False, expire_on_commit=False)
+
+    def _get_db():
+        return TestSession()
+
+    monkeypatch.setattr("database.connection.get_db", _get_db)
+    monkeypatch.setattr("database.repositories.get_db", _get_db)
+
+    # Create a test user
+    db = TestSession()
+    user = User(email="test@example.com", password_hash="fakehash")
+    db.add(user)
+    db.commit()
+    db.close()
+
+    return TestSession

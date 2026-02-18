@@ -50,7 +50,7 @@ class TestWorkoutGenerator:
         mock_generate_completion.return_value = WORKOUT_GENERATION_RESPONSE
 
         # Execute
-        generator = WorkoutGenerator()
+        generator = WorkoutGenerator(user_id=1)
         session = generator.generate(plan_id=1, user_context="Test context")
 
         # Verify
@@ -89,7 +89,7 @@ class TestWorkoutGenerator:
         mock_generate_completion.return_value = WORKOUT_GENERATION_RESPONSE
 
         # Execute
-        generator = WorkoutGenerator()
+        generator = WorkoutGenerator(user_id=1)
         session = generator.generate()
 
         # Verify - should still work with empty profile
@@ -127,7 +127,7 @@ class TestWorkoutGenerator:
             planned_exercises=exercises
         )
 
-        generator = WorkoutGenerator()
+        generator = WorkoutGenerator(user_id=1)
         session_id = generator.save_session(session)
 
         assert session_id == 42
@@ -157,7 +157,7 @@ class TestWorkoutLogger:
 
         mock_generate_completion.return_value = WORKOUT_LOG_RESPONSE
 
-        logger = WorkoutLogger()
+        logger = WorkoutLogger(user_id=1)
         exercises, notes = logger.parse_freeform("DL 3x5 @ 155")
 
         assert len(exercises) == 3
@@ -184,7 +184,7 @@ class TestWorkoutLogger:
 
         planned = [ExerciseEntry(text="Deadlift: 3x5 @ 155 lbs", entry_type="planned")]
 
-        logger = WorkoutLogger()
+        logger = WorkoutLogger(user_id=1)
         exercises, notes = logger.parse_freeform("DL 155 3x5", planned_exercises=planned)
 
         # Verify planned exercises were included in prompt
@@ -219,7 +219,7 @@ class TestWorkoutLogger:
 
         actual_exercises = [ExerciseEntry(text="Squat: 3x5 @ 155 lbs")]
 
-        logger = WorkoutLogger()
+        logger = WorkoutLogger(user_id=1)
         result = logger.complete_session(
             session_id=1,
             actual_exercises=actual_exercises,
@@ -255,7 +255,7 @@ class TestWorkoutLogger:
 
         actual_exercises = [ExerciseEntry(text="Random exercise")]
 
-        logger = WorkoutLogger()
+        logger = WorkoutLogger(user_id=1)
         result = logger.create_adhoc_session(
             actual_exercises=actual_exercises,
             title="Quick Workout",
@@ -291,7 +291,7 @@ class TestHistoryService:
 
         mock_exercise_repo_class.return_value = Mock()
 
-        service = HistoryService()
+        service = HistoryService(user_id=1)
         sessions = service.get_sessions()
 
         assert len(sessions) == 2
@@ -321,7 +321,7 @@ class TestHistoryService:
 
         mock_exercise_repo_class.return_value = Mock()
 
-        service = HistoryService()
+        service = HistoryService(user_id=1)
         sessions = service.get_sessions(
             start_date=date(2024, 1, 12),
             end_date=date(2024, 1, 18)
@@ -356,7 +356,7 @@ class TestHistoryService:
 
         mock_exercise_repo_class.return_value = Mock()
 
-        service = HistoryService()
+        service = HistoryService(user_id=1)
         sessions = service.get_sessions(status="completed")
 
         assert len(sessions) == 2
@@ -390,7 +390,7 @@ class TestHistoryService:
         ]
         mock_exercise_repo_class.return_value = mock_exercise_repo
 
-        service = HistoryService()
+        service = HistoryService(user_id=1)
         session = service.get_session_with_exercises(1)
 
         assert len(session.planned_exercises) == 1
@@ -411,7 +411,7 @@ class TestHistoryService:
 
         mock_exercise_repo_class.return_value = Mock()
 
-        service = HistoryService()
+        service = HistoryService(user_id=1)
         result = service.get_session_with_exercises(999)
 
         assert result is None
@@ -437,7 +437,7 @@ class TestWorkoutLoggerImport:
 
         mock_generate_completion.return_value = WORKOUT_IMPORT_SINGLE
 
-        logger = WorkoutLogger()
+        logger = WorkoutLogger(user_id=1)
         workouts = logger.parse_import_text("Thursday Jan 15 2025\nDL 3x5 @ 155")
 
         assert len(workouts) == 1
@@ -462,7 +462,7 @@ class TestWorkoutLoggerImport:
 
         mock_generate_completion.return_value = WORKOUT_IMPORT_MULTIPLE
 
-        logger = WorkoutLogger()
+        logger = WorkoutLogger(user_id=1)
         workouts = logger.parse_import_text("Multiple workouts here...")
 
         assert len(workouts) == 2
@@ -486,7 +486,7 @@ class TestWorkoutLoggerImport:
 
         mock_generate_completion.return_value = WORKOUT_IMPORT_MULTIPLE
 
-        logger = WorkoutLogger()
+        logger = WorkoutLogger(user_id=1)
         workouts = logger.parse_import_text("test")
 
         assert workouts[0]["duration_estimated"] is True

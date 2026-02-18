@@ -5,23 +5,42 @@ import sys
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from database.connection import init_db, get_connection, DB_PATH
-from database.repositories import ProfileRepository, SessionRepository, ExerciseRepository, PlanRepository
+from database.connection import init_db, engine
+from database.models import Base
+from database.repositories import (
+    ProfileRepository, SessionRepository, ExerciseRepository,
+    PlanRepository, UserRepository,
+)
+from api.auth import hash_password
 from models.domain import UserProfile, WorkoutSession, ExerciseEntry, Plan
+
+# Default test user
+SEED_EMAIL = "test@example.com"
+SEED_PASSWORD = "testpass123"
 
 
 def clear_database():
-    """Delete and recreate the database."""
-    if DB_PATH.exists():
-        DB_PATH.unlink()
-        print("Deleted existing database")
-    init_db()
-    print("Created fresh database")
+    """Drop and recreate all tables."""
+    Base.metadata.drop_all(bind=engine)
+    Base.metadata.create_all(bind=engine)
+    print("Recreated database tables")
 
 
-def seed_profile():
+def seed_user():
+    """Create the default test user."""
+    repo = UserRepository()
+    existing = repo.get_by_email(SEED_EMAIL)
+    if existing:
+        print(f"User {SEED_EMAIL} already exists (id={existing.id})")
+        return existing.id
+    user = repo.create(email=SEED_EMAIL, password_hash=hash_password(SEED_PASSWORD))
+    print(f"Seeded user: {SEED_EMAIL} (id={user.id})")
+    return user.id
+
+
+def seed_profile(user_id):
     """Seed user profile based on project-overview examples."""
-    repo = ProfileRepository()
+    repo = ProfileRepository(user_id=user_id)
     profile = UserProfile(
         goals="Build strength, recomp (lose fat while building muscle). Currently on paternity leave with more time for training.",
         equipment="Squat rack, flat bench, adjustable dumbbells (up to 50 lbs), pull-up bar, resistance bands",
@@ -32,9 +51,9 @@ def seed_profile():
     print("Seeded user profile")
 
 
-def seed_plans():
+def seed_plans(user_id):
     """Seed training plans."""
-    repo = PlanRepository()
+    repo = PlanRepository(user_id=user_id)
 
     plans = [
         Plan(
@@ -87,24 +106,7 @@ Training Structure (5 days/week):
 - Wednesday: Rest or short strength (15-20 min)
 - Thursday: Easy run (45-50 min)
 - Friday: Easy recovery run (30-40 min)
-- Weekend: Long run (building from 90 min to 2.5+ hours)
-
-Key Principles:
-- Aerobic base development first, then gradually introduce speed elements
-- Weekday sessions limited to ~1 hour
-- Weekend long runs can extend up to 3 hours
-- One rest day per week
-- All workouts include warm-up (stretching, light muscle/joint prep) and post-workout stretching
-
-Strength Training (1-2x/week, 15-20 min max):
-- Focus on injury prevention
-- Equipment: adjustable dumbbells, squat rack, flat bench, mat
-- Short, focused sessions only
-
-Progression:
-- Gradually build weekly volume
-- Long run builds from 90 min toward 2.5+ hours
-- Pace work progresses from 10:00 toward 8:00 target""",
+- Weekend: Long run (building from 90 min to 2.5+ hours)""",
             is_active=True,
         ),
     ]
@@ -119,16 +121,14 @@ Progression:
     return plan_ids
 
 
-def seed_workouts(plan_ids):
+def seed_workouts(user_id, plan_ids):
     """Seed 2 weeks of workout history."""
-    session_repo = SessionRepository()
+    session_repo = SessionRepository(user_id=user_id)
     exercise_repo = ExerciseRepository()
 
     strength_plan_id = plan_ids.get("Strength Building")
 
-    # Define workout templates with text-based exercises
     workouts = [
-        # Day 1: Lower - 14 days ago
         {
             "date": date.today() - timedelta(days=14),
             "plan_id": strength_plan_id,
@@ -144,7 +144,6 @@ def seed_workouts(plan_ids):
                 "Plank: 2x60 seconds",
             ],
         },
-        # Day 2: Upper - 12 days ago
         {
             "date": date.today() - timedelta(days=12),
             "plan_id": strength_plan_id,
@@ -161,7 +160,6 @@ def seed_workouts(plan_ids):
                 "Dumbbell Overhead Press: 3x10 @ 25 lbs each",
             ],
         },
-        # Day 3: Full - 10 days ago
         {
             "date": date.today() - timedelta(days=10),
             "plan_id": strength_plan_id,
@@ -179,7 +177,6 @@ def seed_workouts(plan_ids):
                 "Bicycle Crunches: 3x50",
             ],
         },
-        # Day 4: Lower - 7 days ago
         {
             "date": date.today() - timedelta(days=7),
             "plan_id": strength_plan_id,
@@ -196,7 +193,6 @@ def seed_workouts(plan_ids):
                 "Dead Bugs: 2x10 each side",
             ],
         },
-        # Day 5: Upper - 5 days ago
         {
             "date": date.today() - timedelta(days=5),
             "plan_id": strength_plan_id,
@@ -213,7 +209,6 @@ def seed_workouts(plan_ids):
                 "Dumbbell Curl: 3x10 @ 25 lbs each",
             ],
         },
-        # Day 6: Full - 3 days ago
         {
             "date": date.today() - timedelta(days=3),
             "plan_id": strength_plan_id,
@@ -235,7 +230,6 @@ def seed_workouts(plan_ids):
     ]
 
     for workout in workouts:
-        # Create session
         session = WorkoutSession(
             date=workout["date"],
             plan_id=workout["plan_id"],
@@ -247,13 +241,9 @@ def seed_workouts(plan_ids):
         )
         session_id = session_repo.create(session)
 
-        # Create exercises
         exercises = []
         for i, text in enumerate(workout["exercises"]):
-            entry = ExerciseEntry(
-                text=text,
-                order_index=i,
-            )
+            entry = ExerciseEntry(text=text, order_index=i)
             exercises.append(entry)
 
         exercise_repo.bulk_create(session_id, exercises, entry_type="planned")
@@ -272,11 +262,12 @@ def main():
     else:
         init_db()
 
-    seed_profile()
-    plan_ids = seed_plans()
-    seed_workouts(plan_ids)
+    user_id = seed_user()
+    seed_profile(user_id)
+    plan_ids = seed_plans(user_id)
+    seed_workouts(user_id, plan_ids)
 
-    print("\nDone! Refresh the app to see seeded data.")
+    print(f"\nDone! Login with {SEED_EMAIL} / {SEED_PASSWORD}")
 
 
 if __name__ == "__main__":
